@@ -196,7 +196,8 @@ def test_how_exposed_pipeline(tmp_path: Path) -> None:
     assert count > 0
     assert 0 < summary["a_public"]["hurricanes"]["share_with_any"] <= 1
     damage = summary["b_crc_open"]["average_expected_damage_pct"]
-    assert damage["hot_days"]["late"] > damage["hot_days"]["early"]
+    assert damage["rx1day"]["late"] > damage["rx1day"]["early"] > 0
+    assert damage["cyclone"]["early"] > 0
     assert (tmp_path / "locations.csv").read_text().count("\n") > count
     geojson = json.loads((tmp_path / "locations.geojson").read_text())
     assert len(geojson["features"]) == count
