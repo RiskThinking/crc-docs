@@ -51,7 +51,6 @@ WINDOWS = [Period.window(h - 4, h + 5) for h in range(2025, 2095, 5)]
 VARIABLES = {
     "crc:tx_max": Measurement(quantity="tx_max", unit="K"),
     "crc:rx1day": Measurement(quantity="rx1day", unit="mm"),
-    "crc:hot_days": Measurement(quantity="hot_days", unit="days"),
     "crc:fwi": Measurement(quantity="fwi", unit="dimensionless"),
     "crc:prcptot": Measurement(quantity="prcptot", unit="mm"),
     "crc:dry_days": Measurement(quantity="dry_days", unit="days"),
@@ -235,7 +234,7 @@ def test_which_sites_ranks_changes_across_hazards(tmp_path, monkeypatch):
         {"site": "Mild", "latitude": 47.6, "longitude": -122.3},
     ]
     entries = []
-    for variable in ("crc:tx_max", "crc:rx1day", "crc:hot_days", "crc:fwi"):
+    for variable in ("crc:tx_max", "crc:rx1day", "crc:fwi"):
         for period in WINDOWS:
             trend = 0.1 * (period.start - 2021)
             entries.append(
@@ -349,7 +348,7 @@ def test_company_expected_damage_uses_builtin_models(tmp_path, monkeypatch):
             [(s, x, y, 25.0, 4.0) for s, x, y in points],
         )
     ]
-    for variable, location in (("crc:rx1day", 80.0), ("crc:hot_days", 60.0)):
+    for variable, location in (("crc:rx1day", 80.0),):
         for period in WINDOWS:
             entries.append(
                 (
@@ -450,7 +449,7 @@ def test_how_hard_command_line(tmp_path, monkeypatch):
 
 def test_which_sites_command_line(tmp_path, monkeypatch):
     points = [("hot", -112.0, 33.4), ("mild", -122.3, 47.6)]
-    variables = ["crc:tx_max", "crc:rx1day", "crc:hot_days", "crc:fwi"]
+    variables = ["crc:tx_max", "crc:rx1day", "crc:fwi"]
     release = write_release(tmp_path, trend_entries(variables, points))
     monkeypatch.setattr(which_sites_are_most_at_risk, "CRC_OPEN", release)
     sites = tmp_path / "sites.csv"
@@ -495,7 +494,7 @@ def test_how_exposed_command_line(tmp_path, monkeypatch):
             Probability.distribution(),
             [(s, x, y, 25.0, 4.0) for s, x, y in points],
         )
-    ] + trend_entries(["crc:rx1day", "crc:hot_days"], points, 60.0, 1.0)
+    ] + trend_entries(["crc:rx1day"], points, 60.0, 1.0)
     monkeypatch.setattr(
         how_exposed_is_this_company, "CRC_OPEN", write_release(tmp_path, entries)
     )

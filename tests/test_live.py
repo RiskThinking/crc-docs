@@ -60,7 +60,7 @@ def test_how_hot_pipeline(tmp_path: Path) -> None:
     )
     assert summary["a_station"]["available"]
     shift = summary["b_crc_open"]["baseline_1_in_10_becomes_every_n_years"]
-    assert shift["2078-2081"] < shift["2023-2026"]
+    assert shift["2076-2085"] < shift["2021-2030"]
     assert (tmp_path / "return_levels.csv").read_text().count("\n") > 10
 
 
@@ -132,7 +132,6 @@ def test_which_sites_pipeline(tmp_path: Path) -> None:
     assert set(summary["b_crc_open"]["largest_change"]) == {
         "tx_max",
         "rx1day",
-        "hot_days",
         "fwi",
     }
 
@@ -150,7 +149,7 @@ def test_which_sites_cdt() -> None:
     ]
     table = cdt_answer(sites)["one_in_10"]
     for site in table:
-        hot = table[site]["hot_days"]
+        hot = table[site]["tx_max"]
         assert hot["ssp585 2070-2090"] > hot["historic 2010"]
 
 

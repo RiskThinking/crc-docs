@@ -76,7 +76,7 @@ def test_link_round_trips_every_numeric_field():
         "city": "Miami",
         "hurricanes_within_50km_since_1990": 3,
         "storm_damage_2025_2035": 0.12344,
-        "hot_weather_damage_2070_2080": 0.8,
+        "downpour_damage_2070_2080": 0.8,
         "total_damage_2025_2035": 0.5,
         "total_damage_2070_2080": 1.4,
     }
@@ -94,7 +94,7 @@ def test_link_round_trips_every_numeric_field():
     assert pack["k"] == [
         "hurricanes_within_50km_since_1990",
         "storm_damage_2025_2035",
-        "hot_weather_damage_2070_2080",
+        "downpour_damage_2070_2080",
         "total_damage_2025_2035",
         "total_damage_2070_2080",
     ]
@@ -121,7 +121,7 @@ SITES_GEOJSON = {
                 "tx_max_2025_2035": 46.1,
                 "tx_max_2070_2080": 50.2,
                 "tx_max_change": 4.1,
-                "hot_days_change": 60.0,
+                "rx1day_change": 6.0,
             },
         }
     ],
@@ -141,7 +141,7 @@ def test_layer_config_labels_cdt_pathway_fields_with_units() -> None:
         "label": "Hottest day SSP1-2.6 change",
         "unit": "°C",
     }
-    assert info["hot_days_ssp585_change"]["unit"] == "days"
+    assert info["rx1day_ssp585_change"]["unit"] == "mm"
     assert info["tx_max_baseline"]["label"] == "Hottest day baseline"
     assert info["rx1day_ssp245_2070_2090"] == {
         "label": "Wettest day SSP2-4.5 2070-2090",
@@ -160,7 +160,7 @@ def test_layer_config_gives_unlisted_hazard_fields_their_unit() -> None:
         "properties": {
             "tx_max_change": 7.1,
             "tx_max_historic_2010": 43.4,
-            "hot_days_historic_2010": 44,
+            "fwi_historic_2010": 21.5,
             "rx1day_historic_2010": 50.3,
             "title": "Fresno",
         },
@@ -168,7 +168,7 @@ def test_layer_config_gives_unlisted_hazard_fields_their_unit() -> None:
     (layer,) = layer_config({"type": "FeatureCollection", "features": [feature]})
     info = layer["fieldInfo"]
     assert info["tx_max_historic_2010"]["unit"] == "°C"
-    assert info["hot_days_historic_2010"]["unit"] == "days"
+    assert info["fwi_historic_2010"]["unit"] == "Fire Weather Index"
     assert info["rx1day_historic_2010"]["unit"] == "mm"
     assert "title" not in info
 

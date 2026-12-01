@@ -4,10 +4,10 @@ Screens a list of sites three ways and writes a small, self-describing result:
 
 A. ERA5 (free global reanalysis, 0.25 degree hourly copy): each site's
    1-in-10-year hottest and wettest day in the recent past.
-B. CRC Open: 1-in-10-year values for four hazards in 2021-2040 and 2066-2085
+B. CRC Open: 1-in-10-year values for three hazards in 2021-2040 and 2066-2085
    under SSP5-8.5 (each averaged over three ten-year periods), and their
    change. CRC Open has no historical baseline.
-C. CDT (Climate Digital Twin): 1-in-10-year hottest day and hot days for a
+C. CDT (Climate Digital Twin): 1-in-10-year hottest day for a
    historical baseline and three pathways in 2070-2090, only when
    ``RISKTHINKING_API_KEY`` is set.
 
@@ -81,7 +81,6 @@ TX_MAX = CRCOpen.Variable.ANNUAL_MAXIMUM_DAILY_MAXIMUM_TEMPERATURE.value
 HAZARDS = {
     "tx_max": ("hottest day", "degC"),
     "rx1day": ("wettest day", "mm"),
-    "hot_days": ("hot days", "days"),
     "fwi": ("wildfire weather (Fire Weather Index)", "index"),
 }
 # CRC Open ten-year periods centred on these years form each window.
@@ -314,7 +313,7 @@ def crc_open_answer(sites: list[dict[str, Any]], runtime: Runtime) -> dict[str, 
 
 
 def cdt_answer(sites: list[dict[str, Any]]) -> dict[str, Any]:
-    """CDT 1-in-10-year hottest day and hot days, historical vs late century."""
+    """CDT 1-in-10-year hottest day, historical vs late century."""
     if not os.environ.get("RISKTHINKING_API_KEY"):
         return {
             "available": False,
@@ -332,7 +331,7 @@ def cdt_answer(sites: list[dict[str, Any]]) -> dict[str, Any]:
                 params={
                     "latitude": site["latitude"],
                     "longitude": site["longitude"],
-                    "risk_factor": "tx_max,hot_days",  # singular; plural is ignored
+                    "risk_factor": "tx_max",  # singular; plural is ignored
                     "pathway": pathway,
                     "horizon": str(horizon),
                     "return_periods": "10",
@@ -340,7 +339,7 @@ def cdt_answer(sites: list[dict[str, Any]]) -> dict[str, Any]:
             )
             for result in response["results"]:
                 hazard = result["index_name"]
-                if hazard not in ("tx_max", "hot_days"):
+                if hazard != "tx_max":
                     continue
                 value = float(result["exposure_return_periods"]["10"])
                 value -= KELVIN if hazard == "tx_max" else 0

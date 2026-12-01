@@ -1015,14 +1015,6 @@ ${o.prelude.vertexSource}`,define:o.define},defaultProjectionData:B,getProjectio
           "label": "Heavy rain damage 2070-2080",
           "unit": "% of value per year"
         },
-        "hot_weather_damage_2025_2035": {
-          "label": "Hot days damage 2025-2035",
-          "unit": "% of value per year"
-        },
-        "hot_weather_damage_2070_2080": {
-          "label": "Hot days damage 2070-2080",
-          "unit": "% of value per year"
-        },
         "total_damage_2025_2035": {
           "label": "Total expected damage 2025-2035",
           "unit": "% of value per year"
@@ -1056,8 +1048,6 @@ ${o.prelude.vertexSource}`,define:o.define},defaultProjectionData:B,getProjectio
           "storm_damage_2070_2080": "Hurricane wind damage 2070-2080",
           "downpour_damage_2025_2035": "Heavy rain damage 2025-2035",
           "downpour_damage_2070_2080": "Heavy rain damage 2070-2080",
-          "hot_weather_damage_2025_2035": "Hot days damage 2025-2035",
-          "hot_weather_damage_2070_2080": "Hot days damage 2070-2080",
           "total_damage_2025_2035": "Total expected damage 2025-2035",
           "total_damage_2070_2080": "Total expected damage 2070-2080",
           "hurricanes_within___hurricanes__": "Hurricanes within 50 km"
@@ -1095,18 +1085,6 @@ ${o.prelude.vertexSource}`,define:o.define},defaultProjectionData:B,getProjectio
         "rx1day_change": {
           "label": "Wettest day change",
           "unit": "mm"
-        },
-        "hot_days_2025_2035": {
-          "label": "Hot days 2025-2035",
-          "unit": "days"
-        },
-        "hot_days_2070_2080": {
-          "label": "Hot days 2070-2080",
-          "unit": "days"
-        },
-        "hot_days_change": {
-          "label": "Hot days change",
-          "unit": "days"
         },
         "fwi_2025_2035": {
           "label": "Wildfire weather 2025-2035",
@@ -1175,34 +1153,6 @@ ${o.prelude.vertexSource}`,define:o.define},defaultProjectionData:B,getProjectio
         "rx1day_ssp585_change": {
           "label": "Wettest day SSP5-8.5 change",
           "unit": "mm"
-        },
-        "hot_days_baseline": {
-          "label": "Hot days baseline",
-          "unit": "days"
-        },
-        "hot_days_ssp126_2070_2090": {
-          "label": "Hot days SSP1-2.6 2070-2090",
-          "unit": "days"
-        },
-        "hot_days_ssp126_change": {
-          "label": "Hot days SSP1-2.6 change",
-          "unit": "days"
-        },
-        "hot_days_ssp245_2070_2090": {
-          "label": "Hot days SSP2-4.5 2070-2090",
-          "unit": "days"
-        },
-        "hot_days_ssp245_change": {
-          "label": "Hot days SSP2-4.5 change",
-          "unit": "days"
-        },
-        "hot_days_ssp585_2070_2090": {
-          "label": "Hot days SSP5-8.5 2070-2090",
-          "unit": "days"
-        },
-        "hot_days_ssp585_change": {
-          "label": "Hot days SSP5-8.5 change",
-          "unit": "days"
         }
       },
       "radius": 8,
@@ -1211,7 +1161,6 @@ ${o.prelude.vertexSource}`,define:o.define},defaultProjectionData:B,getProjectio
         "valueKeys": [
           "tx_max_change",
           "rx1day_change",
-          "hot_days_change",
           "fwi_change"
         ],
         "keyAliases": {
@@ -1221,9 +1170,6 @@ ${o.prelude.vertexSource}`,define:o.define},defaultProjectionData:B,getProjectio
           "rx1day_2025_2035": "Wettest day 2025-2035",
           "rx1day_2070_2080": "Wettest day 2070-2080",
           "rx1day_change": "Wettest day change",
-          "hot_days_2025_2035": "Hot days 2025-2035",
-          "hot_days_2070_2080": "Hot days 2070-2080",
-          "hot_days_change": "Hot days change",
           "fwi_2025_2035": "Wildfire weather 2025-2035",
           "fwi_2070_2080": "Wildfire weather 2070-2080",
           "fwi_change": "Wildfire weather change",
@@ -1240,14 +1186,7 @@ ${o.prelude.vertexSource}`,define:o.define},defaultProjectionData:B,getProjectio
           "rx1day_ssp245_2070_2090": "Wettest day SSP2-4.5 2070-2090",
           "rx1day_ssp245_change": "Wettest day SSP2-4.5 change",
           "rx1day_ssp585_2070_2090": "Wettest day SSP5-8.5 2070-2090",
-          "rx1day_ssp585_change": "Wettest day SSP5-8.5 change",
-          "hot_days_baseline": "Hot days baseline",
-          "hot_days_ssp126_2070_2090": "Hot days SSP1-2.6 2070-2090",
-          "hot_days_ssp126_change": "Hot days SSP1-2.6 change",
-          "hot_days_ssp245_2070_2090": "Hot days SSP2-4.5 2070-2090",
-          "hot_days_ssp245_change": "Hot days SSP2-4.5 change",
-          "hot_days_ssp585_2070_2090": "Hot days SSP5-8.5 2070-2090",
-          "hot_days_ssp585_change": "Hot days SSP5-8.5 change"
+          "rx1day_ssp585_change": "Wettest day SSP5-8.5 change"
         }
       }
     }
@@ -1266,7 +1205,7 @@ ${o.prelude.vertexSource}`,define:o.define},defaultProjectionData:B,getProjectio
     const kind = hurricanes || pack.k.indexOf("tx_max_change") < 0 ? "hurricanes" : "sites";
     const config = JSON.parse(JSON.stringify(layers[kind]).split("hurricanes_within___hurricanes__").join(hurricanes));
     if (kind === "sites") {
-      const hazards = {"tx_max": ["Hottest day", "\u00b0C"], "rx1day": ["Wettest day", "mm"], "hot_days": ["Hot days", "days"], "fwi": ["Wildfire weather", "Fire Weather Index"]};
+      const hazards = {"tx_max": ["Hottest day", "\u00b0C"], "rx1day": ["Wettest day", "mm"], "fwi": ["Wildfire weather", "Fire Weather Index"]};
       const layer = config[0];
       if (pack.k.some(function (k) { return new RegExp("_ssp|_2070_2090$|_historic_|_baseline$").test(k); })) layer.title = "Hottest day, SSP5-8.5 change to 2070-2090";
       pack.k.forEach(function (k) {

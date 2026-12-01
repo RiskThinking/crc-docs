@@ -23,17 +23,17 @@ folder. Never answer with links to earlier files or a link in place of the chart
 
 1. **Interpretation**: one headline sentence naming the sites that change most
    and from what (e.g. "Toronto's hottest days warm the most, +4.2 °C by
-   2070-2080; Phoenix gains the most hot days"), then at most three short
+   2070-2080; Phoenix gets the most fire weather"), then at most three short
    bullets. Name the data route.
-2. **Table**: the 3 sites with the largest change in each of the four hazards
+2. **Table**: the 3 sites with the largest change in each of the three hazards
    (see Chart), combined (a site that leads two hazards appears once), and no
    other sites. Sort the rows by the hazard asked about, else hottest day. One
-   short-headed column per hazard, all four, showing every row's change with
+   short-headed column per hazard, all three, showing every row's change with
    units, so it fits the chat column. **Bold** the highest value in each column.
    Say how many sites you ran. Write the table in the reply: never offer or link
    a table file (the GeoJSON holds every value).
-3. **Chart**: one wide image with one panel per hazard, always these four:
-   hottest day (°C), hot days (days per year), wettest day (mm) and wildfire
+3. **Chart**: one wide image with one panel per hazard, always these three:
+   hottest day (°C), wettest day (mm) and wildfire
    weather (Fire Weather Index, points); leave out only a hazard the run has no
    data for, and say so. Each panel is a
    horizontal bar chart with one bar per site showing the change from the
@@ -41,7 +41,7 @@ folder. Never answer with links to earlier files or a link in place of the chart
    most exposed site for that hazard. Sort each panel on its own. Print the value
    at the end of each bar; use the site names as labels.
    - Route 1: change from the baseline to SSP5-8.5 averaged over 2070-2090.
-   - Route 2: change from 2023-2036 to 2068-2081.
+   - Route 2: change from 2021-2040 to 2066-2085.
 
    Colour each bar by the size of its change, interpolating in RGB between two
    colours from `IMPACT_RISK_COLOURS` (`assets/impact_risk_colours.json`):
@@ -137,17 +137,17 @@ several horizons because single future years are noisy.
 For each site:
 
 1. `get_climate_metrics_exposure` with `latitude`, `longitude`,
-   `risk_factors: ["tx_max", "hot_days", "rx1day"]`,
+   `risk_factors: ["tx_max", "rx1day"]`,
    `pathway: ["ssp126", "ssp245", "ssp585"]`, `horizon: ["2070", "2080", "2090"]`,
    `return_periods: [10]`. Average the horizons per pathway.
 2. Again with `pathway: ["historic"]`, `horizon: ["2010"]` for the baseline.
-3. `tx_max` is in kelvin (subtract 273.15 for °C), `hot_days` is days and `rx1day`
+3. `tx_max` is in kelvin (subtract 273.15 for °C) and `rx1day`
    is mm on the wettest day. A missing value is no data, not zero.
 
 Rank by the change from the baseline to 2070-2090. Then write `sites.geojson`:
 one point per site with a `title` property (name, plus city when known) and
-numeric `tx_max_change`, `hot_days_change`, `rx1day_change` (SSP5-8.5 minus
-baseline, in °C, days, mm), plus `<hazard>_<pathway>_change` for the other
+numeric `tx_max_change`, `rx1day_change` (SSP5-8.5 minus
+baseline, in °C, mm), plus `<hazard>_<pathway>_change` for the other
 pathways. Any absolute `tx_max` in the file must be in °C, never kelvin. Leave
 out values CDT did not return. Then follow Map.
 
@@ -175,11 +175,11 @@ python which_sites_are_most_at_risk.py --sites sites.csv --skip-era5 --skip-cdt
 
 It takes several minutes. Read `pipeline_output/sites/summary.json`:
 `answer` names the site with the largest change per hazard, and
-`b_crc_open.one_in_10` holds every site's 1-in-10-year value in 2023–2036
-(`early`), 2068–2081 (`late`) and the `change`, for the hottest day (°C), wettest
-day (mm), hot days and wildfire weather (Fire Weather Index). The run also writes
+`b_crc_open.one_in_10` holds every site's 1-in-10-year value in 2021–2040
+(`early`), 2066–2085 (`late`) and the `change`, for the hottest day (°C), wettest
+day (mm) and wildfire weather (Fire Weather Index). The run also writes
 `pipeline_output/sites/sites.geojson` (fields such as `tx_max_2025_2035`,
-`tx_max_change`, the same for `rx1day`, `hot_days`, `fwi`). Then follow Map.
+`tx_max_change`, the same for `rx1day` and `fwi`). Then follow Map.
 
 Next step: "This free data covers one high-emissions future. For other futures,
 a historical baseline or financial impact, try a
