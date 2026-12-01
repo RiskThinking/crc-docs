@@ -6,8 +6,8 @@ A. JRC European Drought Observatory Soil Moisture Index (Europe only): the
    fitted curve of each year's driest soil at the farm's grid cell (the
    measured past).
 B. CRC Open annual rain (``prcptot``), dry days and longest dry spell
-   (``max_consecutive_dry_days``) for 2023-2036 and 2068-2081 under
-   SSP5-8.5, each averaged over three four-year periods (CRC Open has no
+   (``max_consecutive_dry_days``) for 2021-2040 and 2066-2085 under
+   SSP5-8.5, each averaged over three ten-year periods (CRC Open has no
    historical baseline).
 C. CDT (Climate Digital Twin) annual rain in a typical and a 1-in-10 dry year,
    historical vs 2070-2090 under three pathways, only when
@@ -57,7 +57,7 @@ from crc_sdk import (
 CRC_OPEN = os.environ.get(
     "CRC_OPEN_CATALOG", "https://data.riskthinking.ai/crc-open/_CURRENT.json"
 )
-# CRC Open four-year periods containing these years form each window.
+# CRC Open ten-year periods centred on these years form each window.
 EARLY_YEARS, LATE_YEARS = (2025, 2030, 2035), (2070, 2075, 2080)
 RAIN = CRCOpen.Variable.ANNUAL_TOTAL_WET_DAY_PRECIPITATION.value
 DRY_DAYS = "crc:dry_days"
@@ -208,6 +208,20 @@ def edo_answer(
     return edo_summary(observations, latitude, longitude, runtime)
 
 
+def centred_period(periods, year: int):
+    """The period centred on ``year``: horizon H is the ten-year window [H-4, H+5].
+
+    Periods overlap, so a year falls in two of them; the one whose middle is
+    closest to the year wins, and ties go to the earlier period.
+    """
+    containing = [
+        p for p in periods if p.start is not None and p.start <= year <= p.end
+    ]
+    if not containing:
+        return None
+    return min(containing, key=lambda p: (abs(p.start + p.end - 2 * year - 1), p.start))
+
+
 def windows(periods: list[Period]) -> dict[str, list[Period]]:
     """The early and late groups of CRC Open periods, labelled by their span."""
     groups = {}
@@ -215,9 +229,8 @@ def windows(periods: list[Period]) -> dict[str, list[Period]]:
         chosen = sorted(
             {
                 period.id: period
-                for period in periods
-                if period.start is not None
-                and any(period.start <= year <= period.end for year in years)
+                for year in years
+                if (period := centred_period(periods, year)) is not None
             }.values(),
             key=lambda period: period.start,
         )

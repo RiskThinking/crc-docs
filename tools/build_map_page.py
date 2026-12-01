@@ -42,7 +42,6 @@ DAMAGE_KEYS = ("total_damage_2025_2035", "total_damage_2070_2080")
 HAZARD_NAMES = {
     "storm": "Hurricane wind damage",
     "downpour": "Heavy rain damage",
-    "hot_weather": "Hot days damage",
     "total": "Total expected damage",
 }
 WINDOW_YEARS = ("2025_2035", "2070_2080")
@@ -51,7 +50,6 @@ WINDOW_YEARS = ("2025_2035", "2070_2080")
 SITE_HAZARDS = {
     "tx_max": ("Hottest day", "°C"),
     "rx1day": ("Wettest day", "mm"),
-    "hot_days": ("Hot days", "days"),
     "fwi": ("Wildfire weather", "Fire Weather Index"),
 }
 SITE_WINDOWS = {"2025_2035": "2025-2035", "2070_2080": "2070-2080", "change": "change"}

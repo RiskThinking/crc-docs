@@ -6,8 +6,9 @@ Run with:
     uv run python pipelines/crc_open_pipeline.py --assets assets.csv --years 2050
 
 Assets need asset_id, longitude and latitude columns (CSV or Parquet). CRC Open
-covers SSP5-8.5 only and has no historical baseline. Its periods are four-year
-windows; each requested year selects the window that contains it. Outputs are
+covers SSP5-8.5 only and has no historical baseline. Its periods are ten-year
+climatologies reported every five years (2050 is 2046-2055); each requested
+year selects the period centred on it. Outputs are
 Rx1day return levels (mm/day) on CRC Open's H3 cells, not vulnerability or
 financial loss estimates. An optional historical Rx1day dataset (for example
 an ERA5 fit written with crc-sdk) can be evaluated at the same assets; it uses
@@ -43,7 +44,7 @@ SITES = {
     "latitude": [43.65, 43.65, 43.70],
 }
 NOTE = (
-    "CRC Open: SSP5-8.5 only, no historical baseline; four-year period windows; "
+    "CRC Open: SSP5-8.5 only, no historical baseline; ten-year climatologies; "
     "values are hazard return levels on H3 cells, not losses."
 )
 
@@ -77,15 +78,29 @@ def area_of(assets: pa.Table, margin: float = 0.05) -> Bounds:
     )
 
 
+def centred_period(periods, year: int):
+    """The period centred on ``year``: horizon H is the ten-year window [H-4, H+5].
+
+    Periods overlap, so a year falls in two of them; the one whose middle is
+    closest to the year wins, and ties go to the earlier period.
+    """
+    containing = [
+        p for p in periods if p.start is not None and p.start <= year <= p.end
+    ]
+    if not containing:
+        return None
+    return min(containing, key=lambda p: (abs(p.start + p.end - 2 * year - 1), p.start))
+
+
 def windows_for(source: CRCOpen, years: Sequence[int], runtime: Runtime) -> dict:
-    """Map each requested year to the release period window that contains it."""
+    """Map each requested year to the release period centred on it."""
     periods = {series.period for series in source.inspect(runtime=runtime).series}
     chosen = {}
     for year in years:
-        match = [p for p in periods if p.start is not None and p.start <= year <= p.end]
-        if not match:
+        period = centred_period(periods, year)
+        if period is None:
             raise LookupError(f"CRC Open has no period containing {year}")
-        chosen[year] = match[0]
+        chosen[year] = period
     return chosen
 
 

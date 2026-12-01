@@ -23,8 +23,8 @@ Never ask for identifiers or technical options.
 3. **Chart**: a grouped column chart, one group per category.
    - Route 1: groups are SSP2-4.5 and SSP5-8.5; three bars each, the horizons
      2030, 2050, 2090, showing expected impact (% of asset value).
-   - Route 2: groups are wind, rain, heat, total; two bars each, 2023-2036 and
-     2068-2081 expected yearly damage (% of building value).
+   - Route 2: groups are wind, rain, total; two bars each, 2021-2040 and
+     2066-2085 expected yearly damage (% of building value).
 
    Use exactly these hex colours, light to dark (from `IMPACT_RISK_COLOURS` in
    `assets/impact_risk_colours.json`): Route 1 `#fa9b75`, `#ef3b2c`, `#a50f15`;
@@ -117,7 +117,7 @@ Next step: offer other companies, the riskiest assets, or other futures.
 
 Free data for one high-emissions future (SSP5-8.5), one area: the brand's
 locations on the open Overture map, past hurricanes within 50 km (North Atlantic
-only) and expected yearly damage from hurricane wind, heavy rain and hot days.
+only) and expected yearly damage from hurricane wind and heavy rain.
 CRC Open is open source: it needs no account, API key or connector, and it does
 not use CDT. A rejected or missing CDT connection says nothing about it. If a
 browser tool cannot fetch GitHub, download with `curl` in a shell instead.
@@ -131,7 +131,7 @@ browser tool cannot fetch GitHub, download with `curl` in a shell instead.
    from this folder if present, or `pipelines/` in a checkout; else download):
 
 ```sh
-python -m pip install --quiet --upgrade "crc-sdk>=1,<2"
+python -m pip install --quiet --upgrade "crc-sdk>=1.2,<2"
 curl -fsSL -o how_exposed_is_this_company.py \
   https://raw.githubusercontent.com/RiskThinking/crc-docs/main/pipelines/how_exposed_is_this_company.py
 python how_exposed_is_this_company.py --brand "BRAND" --bounds W S E N --region XX --skip-cdt
@@ -148,7 +148,7 @@ python how_exposed_is_this_company.py --brand "BRAND" --bounds W S E N --region 
 3. Read `pipeline_output/company/summary.json`: `answer` is the headline;
    `a_public.hurricanes` is the share of locations with a hurricane within 50 km;
    `b_crc_open.average_expected_damage_pct` is the average location's expected
-   yearly damage (% of building value) by hazard for 2023–2036 (`early`) and 2068–2081 (`late`).
+   yearly damage (% of building value) by hazard for 2021–2040 (`early`) and 2066–2085 (`late`).
 4. Prepare the chart PNG (Output section 3); show it once, in the final reply.
 5. Say the data has no historical baseline and covers SSP5-8.5 only; other
    futures: opensource@riskthinking.ai.

@@ -5,9 +5,9 @@ Looks at one company three ways and writes a small, self-describing result:
 A. Free public data: the company's locations in an area from Overture Maps
    Places (matched by brand), and how many hurricanes passed within 50 km of
    each one since 1990 (NOAA IBTrACS, US agency best tracks).
-B. CRC Open: expected yearly damage at each location from hurricane wind,
-   heavy rain and hot days, as a share of building value, in 2023-2036 and
-   2068-2081 under SSP5-8.5, using crc-framework's built-in damage models.
+B. CRC Open: expected yearly damage at each location from hurricane wind
+   and heavy rain, as a share of building value, in 2021-2040 and
+   2066-2085 under SSP5-8.5, using crc-framework's built-in damage models.
    CRC Open has no historical baseline, and its hurricane wind curve has no
    period, so that part is the same in both windows.
 C. CDT (Climate Digital Twin): the company's scores across all of its assets
@@ -56,7 +56,6 @@ from crc_framework import (
     BuiltinImpact,
     CellContext,
     CountryContext,
-    EmptyContext,
     Impact,
 )
 from crc_sdk import (
@@ -83,9 +82,8 @@ CATALOG_MAX_AGE = 24 * 3600  # seconds: how long "latest release" is reused
 HAZARDS = {
     "cyclone": ("hurricane wind", BuiltinImpact.CYCLONE),
     "rx1day": ("heavy rain", BuiltinImpact.MAXIMUM_DAILY_PRECIPITATION),
-    "hot_days": ("hot days", BuiltinImpact.HOT_DAYS),
 }
-# CRC Open four-year periods containing these years form each window.
+# CRC Open ten-year periods centred on these years form each window.
 EARLY_YEARS, LATE_YEARS = (2025, 2030, 2035), (2070, 2075, 2080)
 # Per-location property names on the map. They carry the years but no unit (the
 # map declares the unit, % of building value per year, in crc-viz's fieldInfo),
@@ -94,7 +92,6 @@ EARLY_YEARS, LATE_YEARS = (2025, 2030, 2035), (2070, 2075, 2080)
 PROPERTY_HAZARDS = {
     "cyclone": "storm",
     "rx1day": "downpour",
-    "hot_days": "hot_weather",
     "total": "total",
 }
 PROPERTY_WINDOWS = {
@@ -369,6 +366,20 @@ def hurricane_answer(
     }
 
 
+def centred_period(periods, year: int):
+    """The period centred on ``year``: horizon H is the ten-year window [H-4, H+5].
+
+    Periods overlap, so a year falls in two of them; the one whose middle is
+    closest to the year wins, and ties go to the earlier period.
+    """
+    containing = [
+        p for p in periods if p.start is not None and p.start <= year <= p.end
+    ]
+    if not containing:
+        return None
+    return min(containing, key=lambda p: (abs(p.start + p.end - 2 * year - 1), p.start))
+
+
 def windows(periods: list[Period]) -> dict[str, list[Period]]:
     """Early and late groups of CRC Open periods, keyed ``early`` and ``late``."""
     groups = {}
@@ -376,9 +387,8 @@ def windows(periods: list[Period]) -> dict[str, list[Period]]:
         groups[key] = sorted(
             {
                 period.id: period
-                for period in periods
-                if period.start is not None
-                and any(period.start <= year <= period.end for year in years)
+                for year in years
+                if (period := centred_period(periods, year)) is not None
             }.values(),
             key=lambda period: period.start,
         )
@@ -390,7 +400,6 @@ def damage_model(hazard: str, cell: int, country: str) -> Impact:
     contexts = {
         "cyclone": CountryContext(country=country),
         "rx1day": CellContext(cell=cell),
-        "hot_days": EmptyContext(),
     }
     return Impact.builtin(HAZARDS[hazard][1]).resolve(contexts[hazard])
 
@@ -780,7 +789,7 @@ def headline(brand: str, places: dict, storms: dict, crc: dict, cdt: dict) -> st
         early, late = crc["windows"]["early"], crc["windows"]["late"]
         parts.append(
             f"With CRC Open (SSP5-8.5), the average location's expected yearly damage "
-            f"from hurricane wind, heavy rain and hot days is {total['early']}% of "
+            f"from hurricane wind and heavy rain is {total['early']}% of "
             f"building value in {early[0][:4]}-{early[-1][-4:]} and {total['late']}% "
             f"in {late[0][:4]}-{late[-1][-4:]}."
         )

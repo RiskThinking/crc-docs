@@ -47,11 +47,10 @@ from pipelines import (
 )
 
 KNOTS = [0.05, 0.2, 0.5, 0.8, 0.9, 0.96, 0.99, 0.995]
-WINDOWS = [Period.window(start, start + 3) for start in range(2023, 2089, 5)]
+WINDOWS = [Period.window(h - 4, h + 5) for h in range(2025, 2095, 5)]
 VARIABLES = {
     "crc:tx_max": Measurement(quantity="tx_max", unit="K"),
     "crc:rx1day": Measurement(quantity="rx1day", unit="mm"),
-    "crc:hot_days": Measurement(quantity="hot_days", unit="days"),
     "crc:fwi": Measurement(quantity="fwi", unit="dimensionless"),
     "crc:prcptot": Measurement(quantity="prcptot", unit="mm"),
     "crc:dry_days": Measurement(quantity="dry_days", unit="days"),
@@ -131,7 +130,7 @@ def test_how_hot_reads_periods_in_celsius(tmp_path, monkeypatch):
             VARIABLES["crc:tx_max"],
             period,
             ANNUAL,
-            [("cell", lon, lat, 318.0 + 0.05 * (period.start - 2023), 1.5)],
+            [("cell", lon, lat, 318.0 + 0.05 * (period.start - 2021), 1.5)],
         )
         for period in WINDOWS
     ]
@@ -142,16 +141,16 @@ def test_how_hot_reads_periods_in_celsius(tmp_path, monkeypatch):
         "Here", lat, lon, (2025, 2050, 2080), Runtime()
     )
     assert answer["available"], answer
-    assert list(answer["windows"]) == ["2023-2026", "2048-2051", "2078-2081"]
-    levels = answer["return_levels_c"]["2023-2026"]
+    assert list(answer["windows"]) == ["2021-2030", "2046-2055", "2076-2085"]
+    levels = answer["return_levels_c"]["2021-2030"]
     expected = 318.0 - 1.5 * math.log(-math.log(0.9)) - 273.15
     assert levels[10] == pytest.approx(expected, abs=0.02)
     shift = answer["baseline_1_in_10_becomes_every_n_years"]
-    assert shift["2023-2026"] == pytest.approx(10, abs=0.1)
-    assert shift["2048-2051"] < shift["2023-2026"]
-    assert shift["2078-2081"] < shift["2048-2051"]
+    assert shift["2021-2030"] == pytest.approx(10, abs=0.1)
+    assert shift["2046-2055"] < shift["2021-2030"]
+    assert shift["2076-2085"] < shift["2046-2055"]
     text = how_hot_will_it_get.headline("Here", {"available": False}, answer)
-    assert "2078-2081" in text and "SSP5-8.5" in text
+    assert "2076-2085" in text and "SSP5-8.5" in text
 
 
 def test_how_hot_reports_a_place_outside_the_release(tmp_path, monkeypatch):
@@ -213,7 +212,7 @@ def test_how_hard_averages_groups_of_periods(tmp_path, monkeypatch):
             VARIABLES["crc:rx1day"],
             period,
             ANNUAL,
-            [("cell", lon, lat, 30.0 + 0.1 * (period.start - 2023), 8.0)],
+            [("cell", lon, lat, 30.0 + 0.1 * (period.start - 2021), 8.0)],
         )
         for period in WINDOWS
     ]
@@ -223,10 +222,10 @@ def test_how_hard_averages_groups_of_periods(tmp_path, monkeypatch):
     answer = how_hard_will_it_rain.crc_open_answer("Here", lat, lon, Runtime())
     assert answer["available"], answer
     assert list(answer["windows"]) == list(how_hard_will_it_rain.WINDOWS)
-    assert answer["windows"]["2023-2046"][0] == "2023-2026"
-    assert len(answer["windows"]["2068-2091"]) == 5
+    assert answer["windows"]["2021-2040"][0] == "2021-2030"
+    assert len(answer["windows"]["2066-2095"]) == 5
     assert answer["late_1_in_10_mm"] > answer["baseline_1_in_10_mm"]
-    assert answer["baseline_1_in_10_becomes_every_n_years"]["2068-2091"] < 10
+    assert answer["baseline_1_in_10_becomes_every_n_years"]["2066-2095"] < 10
 
 
 def test_which_sites_ranks_changes_across_hazards(tmp_path, monkeypatch):
@@ -235,9 +234,9 @@ def test_which_sites_ranks_changes_across_hazards(tmp_path, monkeypatch):
         {"site": "Mild", "latitude": 47.6, "longitude": -122.3},
     ]
     entries = []
-    for variable in ("crc:tx_max", "crc:rx1day", "crc:hot_days", "crc:fwi"):
+    for variable in ("crc:tx_max", "crc:rx1day", "crc:fwi"):
         for period in WINDOWS:
-            trend = 0.1 * (period.start - 2023)
+            trend = 0.1 * (period.start - 2021)
             entries.append(
                 (
                     variable,
@@ -255,15 +254,15 @@ def test_which_sites_ranks_changes_across_hazards(tmp_path, monkeypatch):
     )
     answer = which_sites_are_most_at_risk.crc_open_answer(sites, Runtime())
     assert answer["available"], answer
-    assert answer["windows"]["early"] == ["2023-2026", "2028-2031", "2033-2036"]
-    assert answer["windows"]["late"] == ["2068-2071", "2073-2076", "2078-2081"]
+    assert answer["windows"]["early"] == ["2021-2030", "2026-2035", "2031-2040"]
+    assert answer["windows"]["late"] == ["2066-2075", "2071-2080", "2076-2085"]
     hot = answer["one_in_10"]["Hot"]
     assert hot["tx_max"]["early"] < 40  # converted from kelvin
     assert hot["rx1day"]["change"] == pytest.approx(9.0, abs=0.2)
     assert {top["site"] for top in answer["largest_change"].values()} == {"Hot"}
     assert answer["missing"] == []
     text = which_sites_are_most_at_risk.headline(sites, answer)
-    assert "2023-2036" in text and "2068-2081" in text
+    assert "2021-2040" in text and "2066-2085" in text
 
 
 def test_farm_soil_moisture_annual_minima(tmp_path):
@@ -312,7 +311,7 @@ def test_farm_dry_weather_measures(tmp_path, monkeypatch):
                     VARIABLES[variable],
                     period,
                     ANNUAL,
-                    [("cell", lon, lat, base + trend * (period.start - 2023), 15.0)],
+                    [("cell", lon, lat, base + trend * (period.start - 2021), 15.0)],
                 )
             )
     monkeypatch.setattr(
@@ -321,7 +320,7 @@ def test_farm_dry_weather_measures(tmp_path, monkeypatch):
     answer = will_my_farm_get_drier.crc_open_answer("Farm", lat, lon, Runtime())
     assert answer["available"], answer
     early, late = answer["windows"]
-    assert (early, late) == ("2023-2036", "2068-2081")
+    assert (early, late) == ("2021-2040", "2066-2085")
     measures = answer["measures"]
     rain = measures["annual_rain_1_in_10_dry_mm"]
     assert rain[late] < rain[early]
@@ -349,7 +348,7 @@ def test_company_expected_damage_uses_builtin_models(tmp_path, monkeypatch):
             [(s, x, y, 25.0, 4.0) for s, x, y in points],
         )
     ]
-    for variable, location in (("crc:rx1day", 80.0), ("crc:hot_days", 60.0)):
+    for variable, location in (("crc:rx1day", 80.0),):
         for period in WINDOWS:
             entries.append(
                 (
@@ -358,7 +357,7 @@ def test_company_expected_damage_uses_builtin_models(tmp_path, monkeypatch):
                     period,
                     ANNUAL,
                     [
-                        (s, x, y, location + (period.start - 2023), 10.0)
+                        (s, x, y, location + (period.start - 2021), 10.0)
                         for s, x, y in points
                     ],
                 )
@@ -373,7 +372,7 @@ def test_company_expected_damage_uses_builtin_models(tmp_path, monkeypatch):
     assert answer["locations_with_all_hazards"] == 2
     damage = answer["average_expected_damage_pct"]
     assert damage["cyclone"]["early"] == damage["cyclone"]["late"] > 0
-    assert damage["hot_days"]["late"] > damage["hot_days"]["early"] > 0
+    assert damage["rx1day"]["late"] > damage["rx1day"]["early"] > 0
     assert damage["total"]["early"] == pytest.approx(
         sum(damage[h]["early"] for h in how_exposed_is_this_company.HAZARDS), abs=0.02
     )
@@ -394,7 +393,7 @@ def trend_entries(variables, points, start=300.0, slope=0.1):
             period,
             ANNUAL,
             [
-                (s, x, y, start + slope * (period.start - 2023), 2.0)
+                (s, x, y, start + slope * (period.start - 2021), 2.0)
                 for s, x, y in points
             ],
         )
@@ -450,7 +449,7 @@ def test_how_hard_command_line(tmp_path, monkeypatch):
 
 def test_which_sites_command_line(tmp_path, monkeypatch):
     points = [("hot", -112.0, 33.4), ("mild", -122.3, 47.6)]
-    variables = ["crc:tx_max", "crc:rx1day", "crc:hot_days", "crc:fwi"]
+    variables = ["crc:tx_max", "crc:rx1day", "crc:fwi"]
     release = write_release(tmp_path, trend_entries(variables, points))
     monkeypatch.setattr(which_sites_are_most_at_risk, "CRC_OPEN", release)
     sites = tmp_path / "sites.csv"
@@ -495,7 +494,7 @@ def test_how_exposed_command_line(tmp_path, monkeypatch):
             Probability.distribution(),
             [(s, x, y, 25.0, 4.0) for s, x, y in points],
         )
-    ] + trend_entries(["crc:rx1day", "crc:hot_days"], points, 60.0, 1.0)
+    ] + trend_entries(["crc:rx1day"], points, 60.0, 1.0)
     monkeypatch.setattr(
         how_exposed_is_this_company, "CRC_OPEN", write_release(tmp_path, entries)
     )
