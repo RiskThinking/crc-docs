@@ -4,7 +4,7 @@ Answers one question three ways and writes a small, self-describing result:
 
 A. The nearest NOAA GHCNh weather station: each year's hottest day and a
    fitted curve (the measured past).
-B. CRC Open ``tx_max`` curves for four-year periods from 2023-2026 onwards
+B. CRC Open ``tx_max`` curves for ten-year periods centred on each year
    under SSP5-8.5 (free, ready-made; CRC Open has no historical baseline).
 C. CDT (Climate Digital Twin) exposure metrics for several pathways, only when
    ``RISKTHINKING_API_KEY`` is set (enterprise; optional).
@@ -202,14 +202,27 @@ def window_label(period: Period) -> str:
     return f"{period.start}-{period.end}"
 
 
+def centred_period(periods, year: int):
+    """The period centred on ``year``: horizon H is the ten-year window [H-4, H+5].
+
+    Periods overlap, so a year falls in two of them; the one whose middle is
+    closest to the year wins, and ties go to the earlier period.
+    """
+    containing = [
+        p for p in periods if p.start is not None and p.start <= year <= p.end
+    ]
+    if not containing:
+        return None
+    return min(containing, key=lambda p: (abs(p.start + p.end - 2 * year - 1), p.start))
+
+
 def windows_containing(periods: list[Period], years: tuple[int, ...]) -> list[Period]:
-    """The release periods containing each year, in time order, without repeats."""
-    chosen: dict[str, Period] = {}
-    for year in years:
-        for period in periods:
-            if period.start is not None and period.start <= year <= period.end:
-                chosen[period.id] = period
-                break
+    """The release period centred on each year, in time order, without repeats."""
+    chosen = {
+        period.id: period
+        for year in years
+        if (period := centred_period(periods, year)) is not None
+    }
     return sorted(chosen.values(), key=lambda period: period.start)
 
 
@@ -392,7 +405,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         type=int,
         nargs="+",
         default=list(YEARS),
-        help="Years whose CRC Open four-year period to report",
+        help="Years whose CRC Open ten-year period to report",
     )
     parser.add_argument(
         "--station-years",

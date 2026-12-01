@@ -4,8 +4,8 @@ Screens a list of sites three ways and writes a small, self-describing result:
 
 A. ERA5 (free global reanalysis, 0.25 degree hourly copy): each site's
    1-in-10-year hottest and wettest day in the recent past.
-B. CRC Open: 1-in-10-year values for four hazards in 2023-2036 and 2068-2081
-   under SSP5-8.5 (each averaged over three four-year periods), and their
+B. CRC Open: 1-in-10-year values for four hazards in 2021-2040 and 2066-2085
+   under SSP5-8.5 (each averaged over three ten-year periods), and their
    change. CRC Open has no historical baseline.
 C. CDT (Climate Digital Twin): 1-in-10-year hottest day and hot days for a
    historical baseline and three pathways in 2070-2090, only when
@@ -84,7 +84,7 @@ HAZARDS = {
     "hot_days": ("hot days", "days"),
     "fwi": ("wildfire weather (Fire Weather Index)", "index"),
 }
-# CRC Open four-year periods containing these years form each window.
+# CRC Open ten-year periods centred on these years form each window.
 EARLY_YEARS, LATE_YEARS = (2025, 2030, 2035), (2070, 2075, 2080)
 ERA5_INDICATORS = {
     "hottest_day_c": ERA5.Indicator.ANNUAL_MAXIMUM_DAILY_MAXIMUM_TEMPERATURE,
@@ -209,6 +209,20 @@ def era5_answer(
     }
 
 
+def centred_period(periods, year: int):
+    """The period centred on ``year``: horizon H is the ten-year window [H-4, H+5].
+
+    Periods overlap, so a year falls in two of them; the one whose middle is
+    closest to the year wins, and ties go to the earlier period.
+    """
+    containing = [
+        p for p in periods if p.start is not None and p.start <= year <= p.end
+    ]
+    if not containing:
+        return None
+    return min(containing, key=lambda p: (abs(p.start + p.end - 2 * year - 1), p.start))
+
+
 def windows(periods: list[Period]) -> dict[str, list[Period]]:
     """Early and late groups of CRC Open periods, keyed ``early`` and ``late``."""
     groups = {}
@@ -216,9 +230,8 @@ def windows(periods: list[Period]) -> dict[str, list[Period]]:
         groups[key] = sorted(
             {
                 period.id: period
-                for period in periods
-                if period.start is not None
-                and any(period.start <= year <= period.end for year in years)
+                for year in years
+                if (period := centred_period(periods, year)) is not None
             }.values(),
             key=lambda period: period.start,
         )

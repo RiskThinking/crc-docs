@@ -30,7 +30,11 @@ RX1DAY = Variable(
         aggregation=Aggregation.MAXIMUM,
     ),
 )
-WINDOWS = {2030: (2028, 2031), 2050: (2048, 2051), 2080: (2078, 2081)}
+# Ten-year climatologies every five years overlap, so each requested year falls
+# in two periods; the pipeline must pick the one centred on it.
+WINDOWS = {
+    h: (h - 4, h + 5) for h in (2025, 2030, 2035, 2045, 2050, 2055, 2075, 2080, 2085)
+}
 
 
 def knots(sites: dict, offset: float) -> dict:
@@ -46,7 +50,7 @@ def knots(sites: dict, offset: float) -> dict:
 
 @pytest.fixture
 def release(tmp_path: Path) -> str:
-    """A local release index: one Rx1day dataset per four-year window."""
+    """A local release index: one Rx1day dataset per ten-year window."""
     resources = []
     for year, (start, end) in WINDOWS.items():
         dataset = Dataset.from_quantiles(
@@ -84,9 +88,9 @@ def test_screen_maps_years_to_windows_and_keeps_long_rows(tmp_path, release):
         pa.table(crc_open_pipeline.SITES), tmp_path / "out", catalog=release
     )
     assert summary["years_to_windows"] == {
-        "2030": "2028-2031",
-        "2050": "2048-2051",
-        "2080": "2078-2081",
+        "2030": "2026-2035",
+        "2050": "2046-2055",
+        "2080": "2076-2085",
     }
     rows = summary["rows"]
     assert len(rows) == 3 * 3 * 2
@@ -96,8 +100,8 @@ def test_screen_maps_years_to_windows_and_keeps_long_rows(tmp_path, release):
         for r in rows
         if r["return_period_years"] == 100
     }
-    assert rp100[("Central clinic", "2028-2031")] == pytest.approx(80.0)
-    assert rp100[("Central clinic", "2048-2051")] == pytest.approx(82.0)
+    assert rp100[("Central clinic", "2026-2035")] == pytest.approx(80.0)
+    assert rp100[("Central clinic", "2046-2055")] == pytest.approx(82.0)
     assert "SSP5-8.5 only" in summary["note"]
     assert (tmp_path / "out" / "ssp585_portfolio.parquet").is_file()
 

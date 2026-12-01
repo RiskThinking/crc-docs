@@ -4,9 +4,9 @@ Answers one question three ways and writes a small, self-describing result:
 
 A. ERA5 (free global reanalysis, 0.25 degree hourly copy): each year's wettest
    day and a fitted curve (the recorded past, on a reanalysis grid).
-B. CRC Open ``rx1day`` curves for four-year periods from 2023-2026 to
-   2088-2091 under SSP5-8.5, averaged over groups of periods because single
-   periods are noisy (free, ready-made; CRC Open has no historical baseline).
+B. CRC Open ``rx1day`` curves for ten-year periods from 2021-2030 to
+   2086-2095 under SSP5-8.5, averaged over groups of periods to give three
+   windows of years (free, ready-made; CRC Open has no historical baseline).
 C. CDT (Climate Digital Twin) return levels for a historical baseline and
    three pathways in 2070-2090, only when ``RISKTHINKING_API_KEY`` is set.
 
@@ -53,11 +53,11 @@ CRC_OPEN = os.environ.get(
     "CRC_OPEN_CATALOG", "https://data.riskthinking.ai/crc-open/_CURRENT.json"
 )
 RETURN_PERIODS = (2, 5, 10, 25)
-# Groups of CRC Open four-year periods, by the years they span.
+# Groups of CRC Open ten-year periods, by the years they span.
 WINDOWS = {
-    "2023-2046": (2023, 2046),
-    "2048-2066": (2048, 2066),
-    "2068-2091": (2068, 2091),
+    "2021-2040": (2021, 2040),
+    "2041-2065": (2041, 2065),
+    "2066-2095": (2066, 2095),
 }
 CDT_PATHWAYS = ("ssp126", "ssp245", "ssp585")
 CDT_LATE_HORIZONS = (2070, 2080, 2090)

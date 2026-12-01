@@ -61,7 +61,7 @@ python how_hard_will_it_rain.py --name "PLACE" --latitude LAT --longitude LON --
 If this skill folder contains `scripts/how_hard_will_it_rain.py`, run that copy
 instead of downloading one. Read `pipeline_output/how_hard_rain/summary.json`:
 its `answer` is the headline and `b_crc_open` holds the values for three windows
-of years (each an average of several four-year periods).
+of years (each an average of several ten-year periods).
 
 `--skip-era5` keeps the run to a few minutes. Only if the person wants the
 recorded past too and the machine can download about 16 GB per year of record,
