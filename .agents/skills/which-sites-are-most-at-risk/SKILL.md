@@ -167,7 +167,7 @@ Write the sites to `sites.csv` with the header `site,latitude,longitude` (add
 this folder if present, or `pipelines/` in a checkout; else download):
 
 ```sh
-python -m pip install --quiet --upgrade "crc-sdk>=1,<2"
+python -m pip install --quiet --upgrade "crc-sdk>=1.2,<2"
 curl -fsSL -o which_sites_are_most_at_risk.py \
   https://raw.githubusercontent.com/RiskThinking/crc-docs/main/pipelines/which_sites_are_most_at_risk.py
 python which_sites_are_most_at_risk.py --sites sites.csv --skip-era5 --skip-cdt

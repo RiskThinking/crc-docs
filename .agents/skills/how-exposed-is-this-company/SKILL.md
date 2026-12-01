@@ -131,7 +131,7 @@ browser tool cannot fetch GitHub, download with `curl` in a shell instead.
    from this folder if present, or `pipelines/` in a checkout; else download):
 
 ```sh
-python -m pip install --quiet --upgrade "crc-sdk>=1,<2"
+python -m pip install --quiet --upgrade "crc-sdk>=1.2,<2"
 curl -fsSL -o how_exposed_is_this_company.py \
   https://raw.githubusercontent.com/RiskThinking/crc-docs/main/pipelines/how_exposed_is_this_company.py
 python how_exposed_is_this_company.py --brand "BRAND" --bounds W S E N --region XX --skip-cdt
