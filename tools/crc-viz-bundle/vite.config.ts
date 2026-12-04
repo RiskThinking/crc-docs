@@ -25,6 +25,10 @@ function inlineMaplibreWorker(): Plugin {
   };
 }
 
+// BUNDLE=charts builds the charts-only bundle (no map) next to the full one.
+const chartsOnly = process.env.BUNDLE === "charts";
+const name = chartsOnly ? "crc-viz-charts" : "crc-viz";
+
 export default defineConfig({
   plugins: [inlineMaplibreWorker(), tailwindcss()],
   define: { "process.env.NODE_ENV": JSON.stringify("production") },
@@ -34,13 +38,13 @@ export default defineConfig({
     emptyOutDir: false,
     cssCodeSplit: false,
     lib: {
-      entry: path.resolve(__dirname, "entry.tsx"),
+      entry: path.resolve(__dirname, chartsOnly ? "entry-charts.tsx" : "entry.tsx"),
       name: "CrcViz",
       formats: ["iife"],
-      fileName: () => "crc-viz.js",
+      fileName: () => `${name}.js`,
     },
     rollupOptions: {
-      output: { assetFileNames: "crc-viz.[ext]" },
+      output: { assetFileNames: `${name}.[ext]` },
     },
   },
 });
