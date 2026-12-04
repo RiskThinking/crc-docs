@@ -1,0 +1,445 @@
+"""Write one self-contained HTML dashboard from a dashboard spec.
+
+A dashboard is a short answer (one sentence and a few number tiles) on top of
+interactive crc-viz charts and, for sites and companies, the hazard map. The
+page, its script and the data are all inline, so it opens by double-click, can
+be emailed or hosted anywhere. Skills describe their dashboard as a plain JSON
+spec (see ``tools/dashboard_specs.py``); this module turns any spec into a page.
+
+Spec fields (all JSON, no functions):
+
+    links              optional [{label, url}] shown after the subtitle
+    title, subtitle    heading and one line under it (place, brand, ...)
+    source             badge text, e.g. "CRC Open · SSP5-8.5"
+    sample             optional note shown as a badge when the data is a demo
+    answer             the one-sentence answer
+    tiles              [{label, value, note?, colour?, depends?, variants?}]; colour edges the card;
+                       a tile with
+                       ``depends`` (a control id) shows ``variants[<option>]``
+    controls           [{id, label, colour?, panel?, options: [{value, label, colour?}], default}];
+                       the colour of an option (else of its control) is the button's "on" colour.
+                       ``panel`` is a panel id: the switch then sits in that panel's header
+    panels             [{id, title, caption, area, depends, variants}]; area is
+                       "wide" (full row), "twothirds", "third" or unset (half a row); ``variants`` maps the selected
+                       option values (joined with "|") to {kind, props}, with
+                       kind one of curve, bar, donut, histogram, ridgeline
+    map                optional {geojson, layers, depends, states}; adds the map panel.
+                       ``states`` maps the selected control values (joined with "|") to
+                       {visKey, title}, the field the map colours by and its legend title
+    caveats            [str] shown in a collapsed "How sure are we" box
+    footer             attribution line
+
+Charts-only dashboards inline ``crc-viz-charts.js`` (about 0.5 MB); dashboards
+with a map inline the full ``crc-viz.js``. Rebuild both with ``npm run build``
+in ``tools/crc-viz-bundle``.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import tempfile
+import zlib
+from pathlib import Path
+from typing import Any
+
+from tools.build_map_page import deflate_text, pack_geojson
+from tools.dashboard_colours import css_vars
+
+ASSETS = Path(__file__).resolve().parents[1] / "assets" / "crc-viz"
+
+CSS = """
+/*ROOT*/
+* { box-sizing: border-box; }
+html, body { margin:0; background:var(--bg); color:var(--ink);
+  font:15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.wrap { max-width:1280px; margin:0 auto; padding:0 16px 40px; }
+header.top { padding:20px 0 12px; }
+header.top h1 { margin:0; font-size:24px; line-height:1.2; }
+header.top .sub { color:var(--muted); margin-top:2px; }
+.sub a { color:var(--accent); text-decoration:none; }
+.sub a .pin { display:inline-block; width:14px; height:14px; fill:currentColor; vertical-align:-2px; margin-right:2px; }
+.sub a:hover { text-decoration:underline; }
+.badges { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+.badge { font-size:12px; padding:2px 9px; border-radius:99px; background:var(--soft); color:var(--badge-ink); }
+.badge.warn { background:var(--warn-bg); color:var(--warn-ink); }
+.answer { margin:16px 0 12px; padding:14px 16px; background:var(--card); border:1px solid var(--line);
+  border-left:4px solid var(--accent); border-radius:8px; font-size:16px; }
+.tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:10px; margin-bottom:12px; }
+.tile { position:relative; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:10px 14px; }
+.tile .icon { position:absolute; top:10px; right:12px; width:22px; height:22px; opacity:.75; fill:currentColor; }
+.tile .label { font-size:12px; color:var(--muted); }
+.tile .value { font-size:26px; font-weight:650; line-height:1.15; margin-top:2px; }
+.tile .note { font-size:12px; color:var(--muted); margin-top:2px; }
+.controls { display:flex; flex-wrap:wrap; gap:14px; align-items:center; margin:4px 0 12px; }
+.control { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted); }
+.seg { display:inline-flex; gap:4px; padding:3px; border:1px solid var(--line); border-radius:99px; background:var(--card); }
+.seg button { --c:var(--accent); display:inline-flex; align-items:center; gap:7px; border:0; border-radius:99px; background:none; padding:5px 13px; font:inherit; font-size:13px; color:var(--ink); cursor:pointer; transition:background .15s, color .15s, box-shadow .15s; }
+.seg button .dot { width:8px; height:8px; border-radius:50%; background:var(--c); transition:background .15s; }
+.seg button:hover { background:color-mix(in srgb, var(--c) 12%, var(--card)); }
+.seg button[aria-pressed="true"] { background:var(--c); color:var(--on-accent); font-weight:600; box-shadow:0 1px 3px color-mix(in srgb, var(--c) 45%, transparent); }
+.seg button[aria-pressed="true"] .dot { background:var(--on-accent); }
+.grid { display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); gap:12px; align-items:stretch; }
+.grid > .card { grid-column:span 3; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px 14px 14px; scroll-margin-top:56px; }
+.card h2 { margin:0; font-size:15px; }
+.cardtop { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+.card .caption { color:var(--muted); font-size:12.5px; margin:1px 0 8px; }
+.card { display:flex; flex-direction:column; }
+.card .body { position:relative; flex:1 1 auto; min-height:320px; }
+.card.tall .body { min-height:430px; }
+.grid > .card.wide { grid-column:1 / -1; }
+.grid > .card.twothirds { grid-column:span 4; }
+.grid > .card.third { grid-column:span 2; }
+.card.third .body { padding:28px 20px; }
+.card.map { padding:0; overflow:hidden; display:flex; flex-direction:column; height:560px; }
+.card.map .head { padding:12px 14px 6px; }
+.card.map .body { height:auto; flex:1; }
+details.how { margin-top:14px; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:10px 14px; scroll-margin-top:56px; }
+details.how summary { cursor:pointer; font-weight:600; }
+details.how ul { margin:8px 0 0; padding-left:18px; color:var(--muted); font-size:13.5px; }
+footer.foot { margin-top:14px; color:var(--muted); font-size:12px; }
+#problems { position:fixed; left:8px; right:8px; bottom:8px; max-height:35%; overflow:auto; margin:0; padding:8px;
+  background:var(--problem-bg); border:1px solid var(--problem-line); color:var(--problem-ink); font:12px/1.4 monospace; white-space:pre-wrap; z-index:99; display:none; }
+@media (max-width: 860px) {
+  .grid { grid-template-columns:minmax(0, 1fr); }
+  .grid > .card, .grid > .card.twothirds, .grid > .card.third { grid-column:1 / -1; }
+  .card.map { height:420px; }
+}
+@media print { .card { break-inside:avoid; } }
+"""
+
+BOOT = """
+(function () {
+  var S = SPEC, state = {}, charts = window.CrcViz || {};
+  var problems = document.getElementById("problems");
+  function report(text) { problems.style.display = "block"; problems.textContent += text + "\\n"; }
+  window.addEventListener("error", function (e) { report("error: " + e.message); });
+  window.addEventListener("unhandledrejection", function (e) { report("rejected: " + (e.reason && e.reason.message || e.reason)); });
+  function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+  function $(id) { return document.getElementById(id); }
+
+  // header
+  $("title").textContent = S.title; $("subtitle").textContent = S.subtitle || "";
+  (S.links || []).forEach(function (l) { // e.g. "view on map" links under the place name
+    var a = el("a", ""); a.innerHTML = '<svg class="pin" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7m0 9.5a2.5 2.5 0 0 1 0-5 2.5 2.5 0 0 1 0 5"/></svg>';
+    a.appendChild(document.createTextNode(l.label)); a.href = l.url; a.target = "_blank"; a.rel = "noopener noreferrer";
+    $("subtitle").appendChild(document.createTextNode(" · ")); $("subtitle").appendChild(a);
+  });
+  [[S.source, ""], [S.sample, "warn"]].forEach(function (b) { if (b[0]) $("badges").appendChild(el("span", "badge " + b[1], b[0])); });
+  $("answer").textContent = S.answer;
+
+  // controls
+  S.controls.forEach(function (c) {
+    state[c.id] = c.default;
+    var box = el("div", "control"); if (!c.panel) box.appendChild(el("span", "", c.label));
+    var seg = el("div", "seg"); seg.setAttribute("role", "group"); seg.setAttribute("aria-label", c.label);
+    c.options.forEach(function (o) {
+      var b = el("button", ""); b.type = "button"; b.dataset.value = o.value;
+      var colour = o.colour || c.colour;
+      if (colour) { b.style.setProperty("--c", colour); b.appendChild(el("span", "dot")); }
+      b.appendChild(document.createTextNode(o.label));
+      b.addEventListener("click", function () { state[c.id] = o.value; mapOverride = null; refresh(); });
+      seg.appendChild(b);
+    });
+    box.appendChild(seg); c.node = seg; c.box = box;
+    if (!c.panel) $("controls").appendChild(box); // a panel's own switch is placed in its header below
+  });
+
+  // tiles
+  var tileNodes = S.tiles.map(function (t) {
+    var n = el("div", "tile"); var l = el("div", "label"), v = el("div", "value"), note = el("div", "note");
+    n.appendChild(l); n.appendChild(v); n.appendChild(note); $("tiles").appendChild(n);
+    return { n: n, t: t, l: l, v: v, note: note };
+  });
+
+  // panels
+  var grid = $("grid"), wrap = grid, mapBody = null;
+  var panelNodes = S.panels.map(function (p) {
+    var card = el("section", "card " + (["wide", "third", "twothirds"].indexOf(p.area) >= 0 ? p.area : "") + (p.tall ? " tall" : "")); card.id = "p-" + p.id;
+    var top = el("div", "cardtop"); top.appendChild(el("h2", "", p.title)); card.appendChild(top);
+    card.appendChild(el("div", "caption", p.caption || ""));
+    var body = el("div", "body"); card.appendChild(body); wrap.appendChild(card);
+    return { p: p, body: body, top: top, caption: card.querySelector(".caption") };
+  });
+  S.controls.forEach(function (c) {
+    if (c.panel) panelNodes.forEach(function (n) { if (n.p.id === c.panel) n.top.appendChild(c.box); });
+  });
+  if (S.map) {
+    var m = el("section", "card map wide"); m.id = "p-map";
+    var head = el("div", "head"); head.appendChild(el("h2", "", S.map.title || "Map")); head.appendChild(el("div", "caption", S.map.caption || ""));
+    mapBody = el("div", "body"); m.appendChild(head); m.appendChild(mapBody); grid.appendChild(m);
+  }
+  // The map follows the controls: each control state names the field the map colours by.
+  // Picking another field in the map's own settings moves the page's switches (and so the cards and charts).
+  var mapOverride = null; // a map field the switches cannot express (it stays until a switch is used)
+  function followMap(layerId, visKey) {
+    var deps = S.map.depends || [], hit = null;
+    var set = (S.map.follows || {})[visKey];
+    if (set) { // a field with its own switch settings, e.g. the hurricane count follows the hurricane hazard
+      Object.keys(set).forEach(function (id) { state[id] = set[id]; });
+      mapOverride = visKey; refresh(); return;
+    }
+    Object.keys(S.map.states).forEach(function (k) { if (!hit && S.map.states[k].visKey === visKey) hit = k; });
+    if (hit === null || !deps.length) return;
+    var parts = hit.split("|");
+    deps.forEach(function (id, i) { state[id] = parts[i]; });
+    mapOverride = null; refresh();
+  }
+  function drawMap() {
+    var cur = S.map.states[(S.map.depends || []).map(function (k) { return state[k]; }).join("|")];
+    var layers = JSON.parse(JSON.stringify(S.map.layers));
+    if (mapOverride) layers.forEach(function (l) {
+      if (!l.fieldInfo || !l.fieldInfo[mapOverride]) return;
+      var label = l.visKey === mapOverride ? l.title : (l.fieldInfo[mapOverride].label || l.title);
+      l.visKey = mapOverride; l.title = label;
+    });
+    else if (cur) layers.forEach(function (l) {
+      if (!l.fieldInfo || !l.fieldInfo[cur.visKey]) return;
+      l.visKey = cur.visKey; l.title = cur.title || l.title;
+    });
+    try {
+      if (!charts.mountHazardMap) throw new Error("map code missing from the bundle");
+      charts.mountHazardMap(mapBody, { source: S.map.geojson, layers: layers, controlsPlacement: "overlay-top-right", onVisKey: followMap });
+    } catch (e) { report("map: " + e.message); }
+  }
+
+  function pick(variants, keys) {
+    return variants[keys.map(function (k) { return state[k]; }).join("|")];
+  }
+  // Hazard icons: the Material icons crc-viz uses (24x24, filled) for the cards.
+  var ICONS = {
+    heat: '<path d="M15 13V5c0-1.66-1.34-3-3-3S9 3.34 9 5v8c-1.21.91-2 2.37-2 4 0 2.76 2.24 5 5 5s5-2.24 5-5c0-1.63-.79-3.09-2-4m-4-2V5c0-.55.45-1 1-1s1 .45 1 1v1h-1v1h1v2h-1v1h1v1z"/>',
+    rain: '<path d="M12 2c-5.33 4.55-8 8.48-8 11.8 0 4.98 3.8 8.2 8 8.2s8-3.22 8-8.2c0-3.32-2.67-7.25-8-11.8M7.83 14c.37 0 .67.26.74.62.41 2.22 2.28 2.98 3.64 2.87.43-.02.79.32.79.75 0 .4-.32.73-.72.75-2.13.13-4.62-1.09-5.19-4.12a.75.75 0 0 1 .74-.87"/>',
+    fire: '<path d="m12 12.9-2.13 2.09c-.56.56-.87 1.29-.87 2.07C9 18.68 10.35 20 12 20s3-1.32 3-2.94c0-.78-.31-1.52-.87-2.07z M16 6l-.44.55C14.38 8.02 12 7.19 12 5.3V2S4 6 4 13c0 2.92 1.56 5.47 3.89 6.86-.56-.79-.89-1.76-.89-2.8 0-1.32.52-2.56 1.47-3.5L12 10.1l3.53 3.47c.95.93 1.47 2.17 1.47 3.5 0 1.02-.31 1.96-.85 2.75 1.89-1.15 3.29-3.06 3.71-5.3.66-3.55-1.07-6.9-3.86-8.52"/>',
+    wind: '<path d="M12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4m0 6c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2 M22 7.47V5.35C20.05 4.77 16.56 4 12 4c-2.15 0-4.11.86-5.54 2.24.13-.85.4-2.4 1.01-4.24H5.35C4.77 3.95 4 7.44 4 12c0 2.15.86 4.11 2.24 5.54-.85-.14-2.4-.4-4.24-1.01v2.12C3.95 19.23 7.44 20 12 20c2.15 0 4.11-.86 5.54-2.24-.14.85-.4 2.4-1.01 4.24h2.12c.58-1.95 1.35-5.44 1.35-10 0-2.15-.86-4.11-2.24-5.54.85.13 2.4.4 4.24 1.01M12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6 6 2.69 6 6-2.69 6-6 6"/>',
+    dry: '<path d="m6.76 4.84-1.8-1.79-1.41 1.41 1.79 1.79zM4 10.5H1v2h3zm9-9.95h-2V3.5h2zm7.45 3.91-1.41-1.41-1.79 1.79 1.41 1.41zm-3.21 13.7 1.79 1.8 1.41-1.41-1.8-1.79zM20 10.5v2h3v-2zm-8-5c-3.31 0-6 2.69-6 6s2.69 6 6 6 6-2.69 6-6-2.69-6-6-6m-1 16.95h2V19.5h-2zm-7.45-3.91 1.41 1.41 1.79-1.8-1.41-1.41z"/>',
+    damage: '<path d="M12 7V3H2v18h20V7zM6 19H4v-2h2zm0-4H4v-2h2zm0-4H4V9h2zm0-4H4V5h2zm4 12H8v-2h2zm0-4H8v-2h2zm0-4H8V9h2zm0-4H8V5h2zm10 12h-8v-2h2v-2h-2v-2h2v-2h-2V9h8zm-2-8h-2v2h2zm0 4h-2v2h2z"/>',
+    pin: '<path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7m0 9.5a2.5 2.5 0 0 1 0-5 2.5 2.5 0 0 1 0 5"/>'
+  };
+  function luma(hex) { // brightness of #rrggbb, to pick readable text
+    var c = hex.replace("#", "");
+    return 0.299 * parseInt(c.slice(0, 2), 16) + 0.587 * parseInt(c.slice(2, 4), 16) + 0.114 * parseInt(c.slice(4, 6), 16);
+  }
+  function refresh() {
+    S.controls.forEach(function (c) {
+      Array.prototype.forEach.call(c.node.children, function (b) { b.setAttribute("aria-pressed", String(b.dataset.value === String(state[c.id]))); });
+    });
+    tileNodes.forEach(function (n) {
+      var d = n.t.depends ? n.t.variants[state[n.t.depends]] : n.t;
+      n.l.textContent = d.label || n.t.label; n.v.textContent = d.value; n.note.textContent = d.note || "";
+      var ic = n.n.querySelector(".icon");
+      if (ic) ic.remove();
+      if (d.icon && ICONS[d.icon]) {
+        ic = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        ic.setAttribute("viewBox", "0 0 24 24"); ic.setAttribute("class", "icon"); ic.setAttribute("aria-hidden", "true");
+        ic.innerHTML = ICONS[d.icon]; n.n.appendChild(ic);
+        if (d.colour && !d.fill) { // no card fill: the icon is drawn in the hazard colour
+          ic.style.cssText = "opacity:1; color:" + d.colour;
+        }
+      }
+      n.n.style.borderLeft = d.colour && !d.fill && !d.icon ? "4px solid " + d.colour : ""; // a card can carry its measure's colour
+      n.n.style.background = d.colour && d.fill ? d.colour : ""; // or be filled with it
+      n.n.style.color = d.colour && d.fill ? (luma(d.colour) > 150 ? "var(--ink)" : "var(--on-accent)") : "";
+      n.l.style.color = n.note.style.color = d.fill ? "inherit" : "";
+    });
+    panelNodes.forEach(function (n) {
+      var v = pick(n.p.variants, n.p.depends || []);
+      if (!v) return;
+      if (v.caption) n.caption.textContent = v.caption;
+      try { charts.mountChart(n.body, v.kind, v.props); } catch (e) { report(n.p.id + ": " + e.message); }
+    });
+    if (S.map) drawMap();
+  }
+
+  // caveats + footer
+  if (S.caveats && S.caveats.length) {
+    var d = $("how"); S.caveats.forEach(function (c) { d.querySelector("ul").appendChild(el("li", "", c)); });
+  } else { $("how").remove(); }
+  $("foot").textContent = S.footer || "";
+  refresh();
+})();
+"""
+
+PAGE = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title}</title>
+<style>
+{viz_css}
+{css}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1 id="title"></h1><div class="sub" id="subtitle"></div><div class="badges" id="badges"></div>
+  </header>
+  <div class="answer" id="answer"></div>
+  <div class="controls" id="controls"></div>
+  <div class="tiles" id="tiles"></div>
+  <div class="grid" id="grid"></div>
+  <details class="how" id="how"><summary>How sure are we</summary><ul></ul></details>
+  <footer class="foot" id="foot"></footer>
+</div>
+<pre id="problems"></pre>
+<script>{js}</script>
+<script>const SPEC = {spec};
+{boot}</script>
+</body>
+</html>
+"""
+
+
+def write_atomic(path: Path, text: str) -> None:
+    with tempfile.NamedTemporaryFile(
+        "w", dir=path.parent, delete=False, suffix=".tmp"
+    ) as handle:
+        handle.write(text)
+    os.chmod(handle.name, 0o644)
+    os.replace(handle.name, path)
+
+
+def check_spec(spec: dict[str, Any]) -> None:
+    """Fail early, with the field name, when a spec cannot make a working page."""
+    for field in ("title", "answer", "tiles", "controls", "panels"):
+        if field not in spec:
+            raise ValueError(f"dashboard spec is missing '{field}'")
+    ids = {c["id"] for c in spec["controls"]}
+    options = {
+        c["id"]: [str(o["value"]) for o in c["options"]] for c in spec["controls"]
+    }
+    for control in spec["controls"]:
+        if str(control["default"]) not in options[control["id"]]:
+            raise ValueError(f"control {control['id']}: default is not an option")
+    for tile in spec["tiles"]:
+        dep = tile.get("depends")
+        if dep and (dep not in ids or set(tile["variants"]) != set(options[dep])):
+            raise ValueError(
+                f"tile '{tile['label']}': variants do not match control {dep}"
+            )
+    if spec.get("map"):
+        deps = spec["map"].get("depends", [])
+        keys = [""]
+        for dep in deps:
+            keys = [f"{k}|{o}" if k else o for k in keys for o in options[dep]]
+        if set(spec["map"].get("states", {})) != set(keys):
+            raise ValueError("map states do not cover every control state")
+    for panel in spec["panels"]:
+        deps = panel.get("depends", [])
+        if any(d not in ids for d in deps):
+            raise ValueError(f"panel {panel['id']}: unknown control in depends")
+        keys = [""]
+        for dep in deps:
+            keys = [f"{k}|{o}" if k else o for k in keys for o in options[dep]]
+        if set(panel["variants"]) != set(keys):
+            raise ValueError(
+                f"panel {panel['id']}: variants do not cover every control state"
+            )
+
+
+def build(spec: dict[str, Any], output: Path, viz: Path = ASSETS) -> Path:
+    """Write ``output/index.html`` for ``spec`` and return its path."""
+    check_spec(spec)
+    name = "crc-viz" if spec.get("map") else "crc-viz-charts"
+    js_file, css_file = viz / f"{name}.js", viz / f"{name}.css"
+    if not js_file.is_file():
+        raise SystemExit(
+            f"{js_file} not found. Run `npm run build` in tools/crc-viz-bundle."
+        )
+    output.mkdir(parents=True, exist_ok=True)
+    # "</" inside an inline script or style block would end it early.
+    data = json.dumps(spec, separators=(",", ":")).replace("</", "<\\/")
+    page = PAGE.format(
+        title=spec["title"],
+        viz_css=css_file.read_text().replace("</style", "<\\/style"),
+        css=CSS.replace("/*ROOT*/", css_vars()),
+        js=js_file.read_text().replace("</script", "<\\/script"),
+        spec=data,
+        boot=BOOT,
+    )
+    write_atomic(output / "index.html", page)
+    return output / "index.html"
+
+
+# ---------------------------------------------------------------- live links
+# A live link opens a hosted copy of the page (docs/dashboard/charts or
+# docs/dashboard/map) that reads its spec from the #fragment: the spec as raw-deflate
+# JSON, base64url. The map's locations travel in the compact form of the map link
+# (``pack_geojson``) and are turned back into GeoJSON by the page.
+DASHBOARD_URL = "https://riskthinking.github.io/crc-docs/dashboard/"
+
+VIEWER_BOOT = """
+(function () {
+  var problems = document.getElementById("problems");
+  function fail(text) {
+    problems.style.display = "block"; problems.textContent = text;
+    var box = document.createElement("div"); box.className = "answer";
+    box.textContent = "This dashboard link is incomplete or was changed on the way (chat apps sometimes cut or retype long links). Ask for the link again, or open the dashboard file that came with the answer.";
+    document.querySelector(".wrap").prepend(box);
+  }
+  function load() {
+    var text = location.hash.slice(1).replace(/-/g, "+").replace(/_/g, "/");
+    if (!text) throw new Error("This page needs a dashboard link with data after the # sign.");
+    var bytes = Uint8Array.from(atob(text), function (c) { return c.charCodeAt(0); });
+    var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    return new Response(stream).text().then(JSON.parse);
+  }
+  load().then(function (pack) {
+    var spec = pack.spec, g = pack.geo;
+    if (g) spec.map.geojson = { type: "FeatureCollection", features: g.r.map(function (r) {
+      var properties = { city: r[2], title: r[2] };
+      g.k.forEach(function (k, i) { properties[k] = r[3 + i]; });
+      return { type: "Feature", geometry: { type: "Point", coordinates: [r[0], r[1]] }, properties: properties };
+    }) };
+    window.SPEC = spec;
+    document.title = spec.title;
+    var run = document.createElement("script");
+    run.textContent = BOOT_SOURCE;
+    document.body.appendChild(run);
+  }).catch(function (e) { fail("Could not read the dashboard data: " + e.message); });
+})();
+"""
+
+
+def link_base(spec: dict[str, Any], base: str = DASHBOARD_URL) -> str:
+    return base + ("map/" if spec.get("map") else "charts/")
+
+
+def encode_link(spec: dict[str, Any], base: str = DASHBOARD_URL) -> str:
+    """A link to the hosted dashboard with the whole spec packed into the #fragment."""
+    check_spec(spec)
+    body = dict(spec)
+    pack: dict[str, Any] = {"spec": body}
+    if spec.get("map"):
+        body["map"] = {k: v for k, v in spec["map"].items() if k != "geojson"}
+        pack["geo"] = pack_geojson(spec["map"]["geojson"])
+    text = json.dumps(pack, separators=(",", ":"), ensure_ascii=False)
+    return link_base(spec, base) + "#" + deflate_text(text)
+
+
+def decode_link(link: str) -> dict[str, Any]:
+    """The spec inside a link, with the map's GeoJSON left in its packed form."""
+    text = link.split("#", 1)[1]
+    packed = base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+    return json.loads(zlib.decompress(packed, -15))
+
+
+def build_viewer(output: Path, with_map: bool, viz: Path = ASSETS) -> Path:
+    """Write the hosted page that draws a dashboard from its link (for GitHub Pages)."""
+    name = "crc-viz" if with_map else "crc-viz-charts"
+    boot = VIEWER_BOOT.replace("BOOT_SOURCE", json.dumps(BOOT).replace("</", "<\\/"))
+    # BOOT reads the global SPEC, which the loader sets once the link is decoded.
+    page = PAGE.replace("const SPEC = {spec};\n", "").format(
+        title="CRC dashboard",
+        viz_css=(viz / f"{name}.css").read_text().replace("</style", "<\\/style"),
+        css=CSS.replace("/*ROOT*/", css_vars()),
+        js=(viz / f"{name}.js").read_text().replace("</script", "<\\/script"),
+        boot=boot,
+    )
+    output.mkdir(parents=True, exist_ok=True)
+    write_atomic(output / "index.html", page)
+    return output / "index.html"
