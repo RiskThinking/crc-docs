@@ -749,6 +749,11 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
     parser.add_argument("--company", help="Company name in CDT (default: --brand)")
     parser.add_argument("--index", default="Dow Jones Industrial Average")
     parser.add_argument("--since", type=int, default=1990)
+    parser.add_argument(
+        "--area",
+        default="",
+        help='Where it is, as Region, Country, Continent (e.g. "Arizona, United States, North America"); shown under the dashboard title',
+    )
     parser.add_argument("--output", type=Path, default=Path("pipeline_output/company"))
     parser.add_argument(
         "--skip-hurricanes", action="store_true", help="Skip the IBTrACS history"
@@ -791,6 +796,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         "brand": args.brand,
         "bounds": list(bounds),
         "answer": answer,
+        "area": args.area,
         "a_public": {
             "locations": {k: v for k, v in places.items() if k != "table"},
             "hurricanes": {k: v for k, v in storms.items() if k != "counts"},

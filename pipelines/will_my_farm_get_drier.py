@@ -454,6 +454,11 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         metavar=("START", "END"),
         help="EDO years (default: all complete years; at least 20 are needed)",
     )
+    parser.add_argument(
+        "--area",
+        default="",
+        help='Where it is, as Region, Country, Continent (e.g. "Arizona, United States, North America"); shown under the dashboard title',
+    )
     parser.add_argument("--output", type=Path, default=Path("pipeline_output/farm"))
     parser.add_argument(
         "--skip-edo", action="store_true", help="Skip the slower EDO baseline"
@@ -490,6 +495,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
             "name": args.name,
             "latitude": args.latitude,
             "longitude": args.longitude,
+            "area": args.area,
         },
         "answer": answer,
         "a_edo": edo,

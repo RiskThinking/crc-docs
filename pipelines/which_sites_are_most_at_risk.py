@@ -459,6 +459,16 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         metavar=("START", "END"),
         help="ERA5 years to fit (about 16-20 GB of downloads per year and hazard)",
     )
+    parser.add_argument(
+        "--area",
+        default="",
+        help='Where it is, as Region, Country, Continent (e.g. "Arizona, United States, North America"); shown under the dashboard title',
+    )
+    parser.add_argument(
+        "--entity",
+        default="",
+        help="Whose sites these are, when the person names a company or portfolio; shown first under the dashboard title",
+    )
     parser.add_argument("--output", type=Path, default=Path("pipeline_output/sites"))
     parser.add_argument(
         "--skip-era5", action="store_true", help="Skip the slow ERA5 baseline"
@@ -489,6 +499,8 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         "question": "Which sites face the biggest climate change, and from what?",
         "sites": sites,
         "answer": answer,
+        "area": args.area,
+        "entity": args.entity,
         "units": {hazard: unit for hazard, (_, unit) in HAZARDS.items()},
         "a_era5": era5,
         "b_crc_open": crc_open,

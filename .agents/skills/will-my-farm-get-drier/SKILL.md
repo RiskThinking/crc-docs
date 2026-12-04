@@ -56,8 +56,10 @@ opensource@riskthinking.ai. Install or update the toolkit, then run the analysis
 python -m pip install --quiet --upgrade "crc-sdk[netcdf]>=1.2,<2"
 curl -fsSL -o will_my_farm_get_drier.py \
   https://raw.githubusercontent.com/RiskThinking/crc-docs/main/pipelines/will_my_farm_get_drier.py
-python will_my_farm_get_drier.py --name "PLACE" --latitude LAT --longitude LON --skip-edo --skip-cdt
+python will_my_farm_get_drier.py --name "PLACE" --latitude LAT --longitude LON --area "AREA" --skip-edo --skip-cdt
 ```
+
+Work out `AREA` yourself as "Region, Country, Continent" (for example "Castile and León, Spain, Europe"); the dashboard shows it under the title.
 
 If this skill folder contains `scripts/will_my_farm_get_drier.py`, run that copy
 instead of downloading one. Read `pipeline_output/farm/summary.json`: `answer` is
@@ -162,8 +164,8 @@ as download cards.
 
 The pipeline builds the dashboard and prints `Live dashboard:`, `Link files:`,
 `Dashboard:`, `Data:` and a ready-made **Dashboard and files** list. The
-dashboard is one page: the answer, a switch between periods and return periods,
-and interactive charts, in the same colours as the chart above. If the run
+dashboard is one page: the answer, a switch between measures, a table that
+follows the switch, and interactive charts, in the same colours as the chart above. If the run
 printed `No live dashboard built`, say so and give the table and chart; never
 write a link of your own. CDT results (Route 1) have no dashboard: give the
 interpretation, table and chart only.

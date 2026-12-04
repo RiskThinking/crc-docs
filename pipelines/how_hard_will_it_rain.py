@@ -372,6 +372,11 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         help="ERA5 years to fit (about 16 GB of downloads per year)",
     )
     parser.add_argument(
+        "--area",
+        default="",
+        help='Where it is, as Region, Country, Continent (e.g. "Arizona, United States, North America"); shown under the dashboard title',
+    )
+    parser.add_argument(
         "--output", type=Path, default=Path("pipeline_output/how_hard_rain")
     )
     parser.add_argument(
@@ -406,6 +411,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
             "name": args.name,
             "latitude": args.latitude,
             "longitude": args.longitude,
+            "area": args.area,
         },
         "answer": answer,
         "units": "millimetres on the wettest day of the year; return period in years",

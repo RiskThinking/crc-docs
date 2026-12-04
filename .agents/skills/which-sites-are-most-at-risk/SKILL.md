@@ -171,8 +171,10 @@ this folder if present, or `pipelines/` in a checkout; else download):
 python -m pip install --quiet --upgrade "crc-sdk>=1.2,<2"
 curl -fsSL -o which_sites_are_most_at_risk.py \
   https://raw.githubusercontent.com/RiskThinking/crc-docs/main/pipelines/which_sites_are_most_at_risk.py
-python which_sites_are_most_at_risk.py --sites sites.csv --skip-era5 --skip-cdt
+python which_sites_are_most_at_risk.py --sites sites.csv --area "AREA" [--entity "NAME"] --skip-era5 --skip-cdt
 ```
+
+Work out `AREA` yourself as the regions, countries and continent the sites cover (for example "United States and Canada, North America"); the dashboard shows it under the title. Add `--entity "NAME"` only when the person names whose sites these are (a company or portfolio); the subtitle then starts with it, otherwise it lists the site names.
 
 It takes several minutes. Read `pipeline_output/sites/summary.json`:
 `answer` names the site with the largest change per hazard, and
@@ -208,8 +210,8 @@ If downloads fail, the sandbox likely blocks the network: ask to allow
 
 The pipeline builds the dashboard and prints `Live dashboard:`, `Link files:`,
 `Dashboard:`, `Data:` and a ready-made **Dashboard and files** list. The
-dashboard is one page: the answer, a switch between hazards and periods,
-interactive rankings and charts, and the hazard map of every site, in the same
+dashboard is one page: the answer, a switch between hazards and periods, a
+table that follows the switches, interactive rankings and charts, and the hazard map of every site, in the same
 colours as the chart above. If the run printed `No live dashboard built`, say so
 and give the table and chart; never write a link of your own.
 

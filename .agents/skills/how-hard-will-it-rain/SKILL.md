@@ -55,8 +55,10 @@ opensource@riskthinking.ai. Install or update the toolkit, then run the analysis
 python -m pip install --quiet --upgrade "crc-sdk>=1.2,<2"
 curl -fsSL -o how_hard_will_it_rain.py \
   https://raw.githubusercontent.com/RiskThinking/crc-docs/main/pipelines/how_hard_will_it_rain.py
-python how_hard_will_it_rain.py --name "PLACE" --latitude LAT --longitude LON --skip-era5 --skip-cdt
+python how_hard_will_it_rain.py --name "PLACE" --latitude LAT --longitude LON --area "AREA" --skip-era5 --skip-cdt
 ```
+
+Work out `AREA` yourself as "Region, Country, Continent" (for example "Ontario, Canada, North America"); the dashboard shows it under the title.
 
 If this skill folder contains `scripts/how_hard_will_it_rain.py`, run that copy
 instead of downloading one. Read `pipeline_output/how_hard_rain/summary.json`:
@@ -168,7 +170,7 @@ as download cards.
 The pipeline builds the dashboard and prints `Live dashboard:`, `Link files:`,
 `Dashboard:`, `Data:` and a ready-made **Dashboard and files** list. The
 dashboard is one page: the answer, a switch between periods and return periods,
-and interactive charts, in the same colours as the chart above. If the run
+the same table as above that follows the switch, and interactive charts, in the same colours as the chart above. If the run
 printed `No live dashboard built`, say so and give the table and chart; never
 write a link of your own. CDT results (Route 1) have no dashboard: give the
 interpretation, table and chart only.

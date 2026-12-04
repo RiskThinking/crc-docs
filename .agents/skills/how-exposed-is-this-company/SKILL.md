@@ -138,8 +138,10 @@ browser tool cannot fetch GitHub, download with `curl` in a shell instead.
 python -m pip install --quiet --upgrade "crc-sdk>=1.2,<2"
 curl -fsSL -o how_exposed_is_this_company.py \
   https://raw.githubusercontent.com/RiskThinking/crc-docs/main/pipelines/how_exposed_is_this_company.py
-python how_exposed_is_this_company.py --brand "BRAND" --bounds W S E N --region XX --skip-cdt
+python how_exposed_is_this_company.py --brand "BRAND" --bounds W S E N --region XX --area "AREA" --skip-cdt
 ```
+
+Work out `AREA` yourself as "Region, Country, Continent" (for example "Florida, United States, North America"); the dashboard shows it under the title.
 
    The Overture query can take about two minutes, longer than some sandboxes
    allow one command. Run it in the background
@@ -184,8 +186,8 @@ If downloads fail, the sandbox likely blocks the network: ask to allow
 
 The pipeline builds the dashboard and prints `Live dashboard:`, `Link files:`,
 `Dashboard:`, `Data:` and a ready-made **Dashboard and files** list. The
-dashboard is one page: the answer, a switch between hazards and periods,
-interactive charts and the hazard map of every location, in the same colours as
+dashboard is one page: the answer, a switch between hazards and periods, a
+table that follows the switches, interactive charts and the hazard map of every location, in the same colours as
 the chart above. If the run printed `No live dashboard built`, say so and give
 the table and chart; never write a link of your own.
 
