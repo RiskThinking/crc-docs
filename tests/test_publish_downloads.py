@@ -1,4 +1,4 @@
-"""The map pipelines copy their files into the chat host's downloads folder."""
+"""The dashboard delivery copies their files into the chat host's downloads folder."""
 
 from __future__ import annotations
 
@@ -6,10 +6,7 @@ import importlib
 
 import pytest
 
-MODULES = (
-    "pipelines.which_sites_are_most_at_risk",
-    "pipelines.how_exposed_is_this_company",
-)
+MODULES = ("tools.deliver_dashboard",)
 
 
 @pytest.mark.parametrize("name", MODULES)

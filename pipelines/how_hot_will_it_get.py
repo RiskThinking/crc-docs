@@ -28,7 +28,9 @@ import argparse
 import json
 import math
 import os
+import sys
 import tempfile
+import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -393,6 +395,41 @@ def headline(name: str, station: dict[str, Any], crc_open: dict[str, Any]) -> st
     return f"No hottest-day data was found for {name}."
 
 
+RAW_URL = "https://raw.githubusercontent.com/RiskThinking/crc-docs/main/"
+DASHBOARD_TOOL_FILES = (
+    "tools/build_map_page.py",
+    "tools/dashboard_colours.py",
+    "tools/dashboard_specs.py",
+    "tools/build_dashboard_page.py",
+    "tools/deliver_dashboard.py",
+    "assets/impact_risk_colours.json",
+)
+
+
+def deliver_dashboard(skill: str, output: Path) -> None:
+    """Print the live dashboard link, the page file and the downloads (see tools/deliver_dashboard.py).
+
+    A script downloaded on its own has no ``tools/`` folder, so the tool is fetched from
+    the repository instead; the dashboard never depends on the skill being read.
+    """
+    root = Path(__file__).resolve().parents[1]
+    local = (root / "tools" / "deliver_dashboard.py").is_file()
+    try:
+        if not local:
+            root = output / "dashboard_tool"
+            for name in DASHBOARD_TOOL_FILES:
+                target = root / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with urllib.request.urlopen(RAW_URL + name, timeout=60) as response:
+                    target.write_bytes(response.read())
+        sys.path.insert(0, str(root))
+        from tools import deliver_dashboard
+
+        deliver_dashboard.deliver(skill, output, local=local)
+    except Exception as error:  # noqa: BLE001 - the answer and its files are still good without it
+        print(f"No live dashboard built ({type(error).__name__}: {error}).")
+
+
 def main(argv: list[str] | None = None) -> dict[str, Any]:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -468,6 +505,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
     write_atomic(args.output / "return_levels.csv", "\n".join(lines) + "\n")
 
     print(answer)
+    deliver_dashboard("how_hot", args.output)
     return summary
 
 
