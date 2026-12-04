@@ -451,6 +451,11 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         default=(1995, 2024),
         metavar=("START", "END"),
     )
+    parser.add_argument(
+        "--area",
+        default="",
+        help='Where it is, as Region, Country, Continent (e.g. "Arizona, United States, North America"); shown under the dashboard title',
+    )
     parser.add_argument("--output", type=Path, default=Path("pipeline_output/how_hot"))
     parser.add_argument(
         "--skip-cdt", action="store_true", help="Do not call CDT even when a key is set"
@@ -479,6 +484,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
             "name": args.name,
             "latitude": args.latitude,
             "longitude": args.longitude,
+            "area": args.area,
         },
         "answer": answer,
         "units": "degrees Celsius; return period in years",

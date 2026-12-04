@@ -51,8 +51,10 @@ Install or update the toolkit, then run the analysis script:
 python -m pip install --quiet --upgrade "crc-sdk>=1.2,<2"
 curl -fsSL -o how_hot_will_it_get.py \
   https://raw.githubusercontent.com/RiskThinking/crc-docs/main/pipelines/how_hot_will_it_get.py
-python how_hot_will_it_get.py --name "PLACE" --latitude LAT --longitude LON --skip-cdt
+python how_hot_will_it_get.py --name "PLACE" --latitude LAT --longitude LON --area "AREA" --skip-cdt
 ```
+
+Work out `AREA` yourself as "Region, Country, Continent" (for example "Arizona, United States, North America"); the dashboard shows it under the title.
 
 If this skill folder contains `scripts/how_hot_will_it_get.py`, run that copy
 instead of downloading one. Read `pipeline_output/how_hot/summary.json`: its
@@ -157,7 +159,7 @@ as download cards.
 The pipeline builds the dashboard and prints `Live dashboard:`, `Link files:`,
 `Dashboard:`, `Data:` and a ready-made **Dashboard and files** list. The
 dashboard is one page: the answer, a switch between periods and return periods,
-and interactive charts, in the same colours as the chart above. If the run
+the same table as above that follows the switch, and interactive charts, in the same colours as the chart above. If the run
 printed `No live dashboard built`, say so and give the table and chart; never
 write a link of your own. CDT results (Route 1) have no dashboard: give the
 interpretation, table and chart only.
