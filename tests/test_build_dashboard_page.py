@@ -452,3 +452,48 @@ def test_every_pipeline_fetches_the_files_the_dashboard_needs() -> None:
     assert len(copies) == 1, "the five deliver_dashboard copies drifted apart"
     for file in re.findall(r'"((?:tools|assets)/[\w./]+)"', copies.pop()):
         assert (root / file).is_file(), file
+
+
+def test_intro_is_a_headline_and_up_to_three_bullets() -> None:
+    parts = specs.intro_of(
+        "First one. Second, 0.76% here. Third (SSP5-8.5). Fourth. Fifth."
+    )
+    assert parts["headline"] == "First one."
+    assert parts["bullets"] == ["Second, 0.76% here.", "Third (SSP5-8.5).", "Fourth."]
+    assert specs.intro_of("Only one.") == {"headline": "Only one.", "bullets": []}
+
+
+def test_how_hot_table_follows_the_return_period_switch() -> None:
+    spec = specs.how_hot(HOT)
+    page.check_spec(spec)
+    table = spec["panels"][0]
+    assert table["table"] and table["id"] == "table"
+    rows = {k: v["props"]["row"] for k, v in table["variants"].items()}
+    first = table["variants"][next(iter(rows))]["props"]
+    assert first["rows"][rows[next(iter(rows))]][0].startswith("1 in ")
+    assert sorted(rows.values()) == list(range(len(rows)))
+    assert all(len(r) == len(first["columns"]) for r in first["rows"])
+
+
+def test_subtitle_names_the_place_and_its_area() -> None:
+    assert specs.where("Phoenix", area="Arizona, United States, North America") == (
+        "Phoenix · Arizona, United States, North America"
+    )
+    assert specs.where("Phoenix", area=None) == "Phoenix"
+    hot = {**HOT, "place": {"name": "Phoenix", "area": "Arizona, United States"}}
+    assert specs.how_hot(hot)["subtitle"] == "Phoenix · Arizona, United States"
+
+
+def test_sites_intro_has_one_bullet_per_hazard_with_values() -> None:
+    values = {
+        "A": {"tx_max": {"early": 30.0, "late": 34.5, "change": 4.5}},
+        "B": {"tx_max": {"early": 31.0, "late": 33.0, "change": 2.0}},
+    }
+    hazards = {"tx_max": ("Hottest day", "°C", 1)}
+
+    def ranked(h: str, view: str) -> list[tuple[str, float]]:
+        return sorted(((s, v[h][view]) for s, v in values.items()), key=lambda r: -r[1])
+
+    intro = specs.sites_intro("2021-2040", "2066-2085", values, hazards, ranked)
+    assert "across 2 sites" in intro["headline"]
+    assert intro["bullets"] == ["Hottest day: A, +4.5 °C (30.0 to 34.5 °C)"]

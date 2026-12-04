@@ -84,6 +84,45 @@ def footer(summary: dict[str, Any]) -> str:
     return " · ".join(parts)
 
 
+def where(*parts: str, area: str | None) -> str:
+    """The subtitle: the given parts, then the geographic area (region, country, continent)."""
+    return " · ".join([p for p in parts if p] + ([area] if area else []))
+
+
+def intro_of(answer: str) -> dict[str, Any]:
+    """The answer as a headline sentence and up to three short bullets, as in the chat reply."""
+    parts = re.split(r"(?<=[.!?])\s+(?=[A-Z])", answer.strip())
+    return {"headline": parts[0], "bullets": parts[1:4]}
+
+
+def table_panel(
+    title: str, caption: str, depends: list[str], variants: dict[str, Any]
+) -> dict[str, Any]:
+    """A small table above the charts; each variant is {columns, rows, row?, col?}.
+
+    ``row`` and ``col`` index the row and column the switches have selected.
+    """
+    return {
+        "id": "table",
+        "title": title,
+        "caption": caption,
+        "area": "wide",
+        "table": True,
+        "depends": depends,
+        "variants": {
+            key: {"kind": "table", "props": props} for key, props in variants.items()
+        },
+    }
+
+
+def format_value(value: float, decimals: int) -> str:
+    return f"{value:.{decimals}f}"
+
+
+def signed(value: float, decimals: int, unit: str = "") -> str:
+    return f"{'+' if value >= 0 else ''}{value:.{decimals}f}{unit}"
+
+
 def top_of(shown: int, total: int, noun: str) -> str:
     """ "Top 15 of 52 sites", or "All 10 sites" when nothing is cut off."""
     return f"All {total} {noun}" if shown >= total else f"Top {shown} of {total} {noun}"
@@ -223,7 +262,35 @@ def return_levels_spec(
                 "colorScheme": spread(ramp, len(windows)),
             },
         }
+    rps = [o["value"] for o in options]
+    table_columns = ["Return period"] + (["Measured past"] if station_levels else [])
+    table_columns += windows
+    table_rows = [
+        [f"1 in {rp} years"]
+        + (
+            [
+                f"{fmt.format(station_levels[rp])} {unit}"
+                if rp in station_levels
+                else "–"
+            ]
+            if station_levels
+            else []
+        )
+        + [f"{fmt.format(at(w, rp))} {unit}" for w in windows]
+        for rp in rps
+    ]
+    table = table_panel(
+        f"{metric.capitalize()} at each return period",
+        "A 1-in-10-year value has a 10% chance of happening in any given year. "
+        "The row follows the switch above.",
+        ["rp"],
+        {
+            rp: {"columns": table_columns, "rows": table_rows, "row": i}
+            for i, rp in enumerate(rps)
+        },
+    )
     panels: list[dict[str, Any]] = [
+        table,
         {
             "id": "curve",
             "title": f"{metric.capitalize()} by return period",
@@ -271,10 +338,11 @@ def return_levels_spec(
     place = summary.get("place", {})
     return {
         "title": chart_title,
-        "subtitle": place.get("name", ""),
+        "subtitle": where(place.get("name", ""), area=place.get("area")),
         "links": place_links(place),
         "source": CRC_OPEN_SOURCE,
         "answer": summary["answer"],
+        "intro": intro_of(summary["answer"]),
         "tiles": tiles,
         "controls": [
             {
@@ -334,6 +402,29 @@ SITE_RAMPS = {"tx_max": HEAT_FIRE, "rx1day": WATER_BLUE, "fwi": HEAT_FIRE}
 def _span(years: list[str]) -> str:
     """'2021-2030', ..., '2031-2040' -> '2021-2040'."""
     return f"{years[0].split('-')[0]}-{years[-1].split('-')[-1]}"
+
+
+def sites_intro(
+    early: str,
+    late: str,
+    one_in_10: dict[str, dict[str, dict[str, float]]],
+    hazards: dict[str, tuple[str, str, int]],
+    ranked: Any,
+) -> dict[str, Any]:
+    """A headline and one bullet per hazard naming the site that changes most, with its values."""
+    bullets = []
+    for h, (name, unit, dec) in hazards.items():
+        site, change = ranked(h, "change")[0]
+        values = one_in_10[site][h]
+        bullets.append(
+            f"{name}: {site}, {signed(change, dec)} {unit} "
+            f"({values['early']:.{dec}f} to {values['late']:.{dec}f} {unit})"
+        )
+    return {
+        "headline": f"Largest change in 1-in-10-year values from {early} to {late} "
+        f"across {len(one_in_10)} sites (CRC Open, SSP5-8.5).",
+        "bullets": bullets,
+    }
 
 
 def sites(summary: dict[str, Any], geojson: dict[str, Any]) -> dict[str, Any]:
@@ -558,9 +649,12 @@ def sites(summary: dict[str, Any], geojson: dict[str, Any]) -> dict[str, Any]:
     first = next(iter(hazards))
     return {
         "title": "Which sites are most at risk?",
-        "subtitle": f"{len(one_in_10)} sites, {early} to {late}",
+        "subtitle": where(
+            f"{len(one_in_10)} sites, {early} to {late}", area=summary.get("area")
+        ),
         "source": CRC_OPEN_SOURCE,
         "answer": summary["answer"],
+        "intro": sites_intro(early, late, one_in_10, hazards, ranked),
         "tiles": tiles,
         "controls": [
             {
@@ -600,6 +694,32 @@ def sites(summary: dict[str, Any], geojson: dict[str, Any]) -> dict[str, Any]:
             "states": map_states,
         },
         "panels": [
+            table_panel(
+                "Most exposed sites",
+                "Top 10 sites for the hazard and period above; all three hazards shown.",
+                ["hazard", "view"],
+                {
+                    f"{h}|{v}": {
+                        "columns": ["Site"]
+                        + [f"{n} ({u})" for n, u, _d in hazards.values()],
+                        "rows": [
+                            [site]
+                            + [
+                                (signed if v == "change" else format_value)(
+                                    one_in_10[site][g][v], d
+                                )
+                                if g in one_in_10[site]
+                                else "–"
+                                for g, (_n, _u, d) in hazards.items()
+                            ]
+                            for site, _ in ranked(h, v)[:10]
+                        ],
+                        "col": list(hazards).index(h) + 1,
+                    }
+                    for h in hazards
+                    for v in views
+                },
+            ),
             {
                 "id": "ranking",
                 "title": "Ranking",
@@ -822,9 +942,12 @@ def company(summary: dict[str, Any], geojson: dict[str, Any]) -> dict[str, Any]:
         }
     return {
         "title": "How exposed is this company?",
-        "subtitle": f"{brand}, {n_locations} locations",
+        "subtitle": where(
+            f"{brand}, {n_locations} locations", area=summary.get("area")
+        ),
         "source": CRC_OPEN_SOURCE,
         "answer": summary["answer"],
+        "intro": intro_of(summary["answer"]),
         "tiles": [
             {"label": "", "depends": "hazard", "variants": early_tiles},
             {"label": "", "depends": "hazard", "variants": late_tiles},
@@ -899,6 +1022,38 @@ def company(summary: dict[str, Any], geojson: dict[str, Any]) -> dict[str, Any]:
             },
         },
         "panels": [
+            table_panel(
+                "Expected yearly damage",
+                "Average location, % of building value per year. The row and period follow the switches above.",
+                ["hazard", "view"],
+                {
+                    f"{h}|{v}": {
+                        "columns": [
+                            "Hazard",
+                            labels["early"],
+                            labels["late"],
+                            "Change",
+                        ],
+                        "rows": [
+                            [
+                                SHORT_HAZARD[g],
+                                f"{avg[g]['early']:.2f}%",
+                                f"{avg[g]['late']:.2f}%",
+                                signed(
+                                    100 * (avg[g]["late"] / avg[g]["early"] - 1), 0, "%"
+                                )
+                                if avg[g]["early"]
+                                else "–",
+                            ]
+                            for g in hazards
+                        ],
+                        "row": list(hazards).index(h),
+                        "col": 1 if v == "early" else 2,
+                    }
+                    for h in hazards
+                    for v in windows
+                },
+            ),
             {
                 "id": "ranking",
                 "title": "Most exposed locations",
@@ -1044,10 +1199,11 @@ def farm(summary: dict[str, Any]) -> dict[str, Any]:
     place = summary.get("place", {})
     return {
         "title": "Will my farm get drier?",
-        "subtitle": place.get("name", ""),
+        "subtitle": where(place.get("name", ""), area=place.get("area")),
         "links": place_links(place),
         "source": CRC_OPEN_SOURCE,
         "answer": summary["answer"],
+        "intro": intro_of(summary["answer"]),
         "tiles": tiles,
         "controls": [
             {
@@ -1067,6 +1223,27 @@ def farm(summary: dict[str, Any]) -> dict[str, Any]:
             }
         ],
         "panels": [
+            table_panel(
+                "Dry-weather measures",
+                "Early against late; the row follows the switch above.",
+                ["measure"],
+                {
+                    key: {
+                        "columns": ["Measure", early, late, "Change"],
+                        "rows": [
+                            [
+                                f"{name} ({unit})",
+                                f"{data[k][early]:.0f}",
+                                f"{data[k][late]:.0f}",
+                                signed(data[k]["change_percent"], 0, "%"),
+                            ]
+                            for k, (name, unit) in measures.items()
+                        ],
+                        "row": list(measures).index(key),
+                    }
+                    for key in measures
+                },
+            ),
             {
                 "id": "measure",
                 "title": "Early against late",

@@ -12,7 +12,8 @@ Spec fields (all JSON, no functions):
     title, subtitle    heading and one line under it (place, brand, ...)
     source             badge text, e.g. "CRC Open · SSP5-8.5"
     sample             optional note shown as a badge when the data is a demo
-    answer             the one-sentence answer
+    answer             the answer text; ``intro`` {headline, bullets} is how the page shows it
+    (the headline sentence, then up to three short bullets)
     tiles              [{label, value, note?, colour?, depends?, variants?}]; colour edges the card;
                        a tile with
                        ``depends`` (a control id) shows ``variants[<option>]``
@@ -22,7 +23,8 @@ Spec fields (all JSON, no functions):
     panels             [{id, title, caption, area, depends, variants}]; area is
                        "wide" (full row), "twothirds", "third" or unset (half a row); ``variants`` maps the selected
                        option values (joined with "|") to {kind, props}, with
-                       kind one of curve, bar, donut, histogram, ridgeline
+                       kind one of curve, bar, donut, histogram, ridgeline, table
+                       (a plain table: props {columns, rows, row?, col?}; ``table: true`` on the panel)
     map                optional {geojson, layers, depends, states}; adds the map panel.
                        ``states`` maps the selected control values (joined with "|") to
                        {visKey, title}, the field the map colours by and its legend title
@@ -64,6 +66,9 @@ header.top .sub { color:var(--muted); margin-top:2px; }
 .badges { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
 .badge { font-size:12px; padding:2px 9px; border-radius:99px; background:var(--soft); color:var(--badge-ink); }
 .badge.warn { background:var(--warn-bg); color:var(--warn-ink); }
+.answer p.headline { margin:0; font-weight:600; }
+.answer ul { margin:8px 0 0; padding-left:20px; list-style:disc; font-size:15px; font-weight:400; }
+.answer li { margin:3px 0; }
 .answer { margin:16px 0 12px; padding:14px 16px; background:var(--card); border:1px solid var(--line);
   border-left:4px solid var(--accent); border-radius:8px; font-size:16px; }
 .tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:10px; margin-bottom:12px; }
@@ -92,7 +97,18 @@ header.top .sub { color:var(--muted); margin-top:2px; }
 .grid > .card.wide { grid-column:1 / -1; }
 .grid > .card.twothirds { grid-column:span 4; }
 .grid > .card.third { grid-column:span 2; }
-.card.third .body { padding:28px 20px; }
+.card.third .body { padding:12px 15%; }
+.card.tabular .body { min-height:0; }
+.tablewrap { overflow-x:auto; }
+.dtable { width:100%; border-collapse:collapse; font-size:14px; font-variant-numeric:tabular-nums; }
+.dtable th, .dtable td { padding:7px 12px; text-align:right; border-bottom:1px solid var(--line); white-space:nowrap; }
+.dtable th:first-child, .dtable td:first-child { text-align:left; }
+.dtable thead th { font-size:12px; font-weight:600; color:var(--muted); }
+.dtable tbody th { font-weight:500; }
+.dtable tbody tr:last-child th, .dtable tbody tr:last-child td { border-bottom:0; }
+.dtable tr.sel > * { background:color-mix(in srgb, var(--accent) 9%, var(--card)); font-weight:600; }
+.dtable td.sel, .dtable th.sel { background:color-mix(in srgb, var(--accent) 9%, var(--card)); font-weight:600; }
+.dtable tr.sel > td.sel { background:color-mix(in srgb, var(--accent) 18%, var(--card)); }
 .card.map { padding:0; overflow:hidden; display:flex; flex-direction:column; height:560px; }
 .card.map .head { padding:12px 14px 6px; }
 .card.map .body { height:auto; flex:1; }
@@ -128,7 +144,12 @@ BOOT = """
     $("subtitle").appendChild(document.createTextNode(" · ")); $("subtitle").appendChild(a);
   });
   [[S.source, ""], [S.sample, "warn"]].forEach(function (b) { if (b[0]) $("badges").appendChild(el("span", "badge " + b[1], b[0])); });
-  $("answer").textContent = S.answer;
+  var intro = S.intro || { headline: S.answer, bullets: [] }; // a headline sentence, then short bullets
+  $("answer").appendChild(el("p", "headline", intro.headline));
+  if (intro.bullets.length) {
+    var list = el("ul", ""); intro.bullets.forEach(function (b) { list.appendChild(el("li", "", b)); });
+    $("answer").appendChild(list);
+  }
 
   // controls
   S.controls.forEach(function (c) {
@@ -157,7 +178,7 @@ BOOT = """
   // panels
   var grid = $("grid"), wrap = grid, mapBody = null;
   var panelNodes = S.panels.map(function (p) {
-    var card = el("section", "card " + (["wide", "third", "twothirds"].indexOf(p.area) >= 0 ? p.area : "") + (p.tall ? " tall" : "")); card.id = "p-" + p.id;
+    var card = el("section", "card " + (["wide", "third", "twothirds"].indexOf(p.area) >= 0 ? p.area : "") + (p.tall ? " tall" : "") + (p.table ? " tabular" : "")); card.id = "p-" + p.id;
     var top = el("div", "cardtop"); top.appendChild(el("h2", "", p.title)); card.appendChild(top);
     card.appendChild(el("div", "caption", p.caption || ""));
     var body = el("div", "body"); card.appendChild(body); wrap.appendChild(card);
@@ -222,6 +243,23 @@ BOOT = """
     var c = hex.replace("#", "");
     return 0.299 * parseInt(c.slice(0, 2), 16) + 0.587 * parseInt(c.slice(2, 4), 16) + 0.114 * parseInt(c.slice(4, 6), 16);
   }
+  // A plain table; props.row and props.col mark the row and column the switches selected.
+  function drawTable(body, props) {
+    var table = el("table", "dtable"), head = el("tr", "");
+    props.columns.forEach(function (c, j) {
+      var th = el("th", j === props.col ? "sel" : "", c); th.scope = "col"; head.appendChild(th);
+    });
+    table.appendChild(el("thead", "")).appendChild(head);
+    var tbody = el("tbody", "");
+    props.rows.forEach(function (r, i) {
+      var tr = el("tr", i === props.row ? "sel" : "");
+      r.forEach(function (cell, j) { tr.appendChild(el(j === 0 ? "th" : "td", j === props.col ? "sel" : "", cell)); });
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    var wrap = el("div", "tablewrap"); wrap.appendChild(table);
+    body.replaceChildren(wrap);
+  }
   function refresh() {
     S.controls.forEach(function (c) {
       Array.prototype.forEach.call(c.node.children, function (b) { b.setAttribute("aria-pressed", String(b.dataset.value === String(state[c.id]))); });
@@ -248,7 +286,9 @@ BOOT = """
       var v = pick(n.p.variants, n.p.depends || []);
       if (!v) return;
       if (v.caption) n.caption.textContent = v.caption;
-      try { charts.mountChart(n.body, v.kind, v.props); } catch (e) { report(n.p.id + ": " + e.message); }
+      try {
+        if (v.kind === "table") drawTable(n.body, v.props); else charts.mountChart(n.body, v.kind, v.props);
+      } catch (e) { report(n.p.id + ": " + e.message); }
     });
     if (S.map) drawMap();
   }
