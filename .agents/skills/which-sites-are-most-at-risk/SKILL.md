@@ -6,7 +6,7 @@ description: Ranks a list of places (stores, offices, warehouses, plants, homes)
 # Which of my sites are most at risk?
 
 Every raw URL below points at the `main` branch: use it for this
-skill, the pipeline, the map builder and the chart helper. If the user names a
+skill, the pipeline, the dashboard tool and the chart helper. If the user names a
 different revision, swap it into those URLs; in a matching crc-docs checkout,
 use the local copies. This skill's file is
 `https://raw.githubusercontent.com/RiskThinking/crc-docs/main/.agents/skills/which-sites-are-most-at-risk/SKILL.md`.
@@ -18,7 +18,7 @@ Never ask for coordinates or technical options.
 
 Every reply has all four, including when the conversation already holds results
 for these sites: then reuse the numbers, but still draw this reply's chart with
-the helper, get the live link (below) and copy the files into the downloads
+the helper, get the live dashboard link (below) and copy the files into the downloads
 folder. Never answer with links to earlier files or a link in place of the chart.
 
 1. **Interpretation**: one headline sentence naming the sites that change most
@@ -74,12 +74,12 @@ folder. Never answer with links to earlier files or a link in place of the chart
    - **No inline renderer, or it fails:** say so in the Chart section and keep
      the table. Add one **Open the chart** link when the host provides a verified
      PNG attachment from this run.
-4. **Map and files** (whenever you have sites; see Map): three bullets, live
-   link first:
-   - the pipeline's `- [Open the live map](...)` line, unchanged (from the bare
-     URL in `live_map_link.txt`, write `- [Open the live map](URL)`); it is the
-     only link in the block;
-   - `<name>-map.html: <short description>`, plain text;
+4. **Dashboard and files** (whenever you have sites; see Dashboard): four
+   bullets, live link first:
+   - the pipeline's `- [Open the live dashboard](...)` line, unchanged (from the
+     bare URL in `live_dashboard_link.txt`, write
+     `- [Open the live dashboard](URL)`); it is the only link in the block;
+   - `<name>-dashboard.html: <short description>`, plain text;
    - `<name>-locations.geojson: <short description>`, plain text;
    - `<name>-chart.png: <short description>`, plain text.
 
@@ -88,23 +88,23 @@ folder. Never answer with links to earlier files or a link in place of the chart
    the pipeline's generic `sites-` names, which an earlier run may already have
    used. No links or backticks on file names.
 
-   Copy this run's map (`pipeline_output/sites/map/index.html`), GeoJSON and
-   chart PNG into the downloads folder (`/mnt/data` in ChatGPT,
+   Copy this run's dashboard (`pipeline_output/sites/dashboard/index.html`),
+   GeoJSON and chart PNG into the downloads folder (`/mnt/data` in ChatGPT,
    `/mnt/user-data/outputs` in Claude) under those three names, then attach
    exactly those three files as download cards, shown after your closing lines
-   (write nothing after them). Never attach `live_map.html`, an earlier copy or a
-   `chatgpt.com/library` URL, and never write sandbox links. With no downloads
-   folder, give plain-text paths and rely on the live link. Never claim a file
-   was provided if it was not.
+   (write nothing after them). Never attach `live_dashboard.html`, an earlier
+   copy or a `chatgpt.com/library` URL, and never write sandbox links. With no
+   downloads folder, give plain-text paths and rely on the live link. Never claim
+   a file was provided if it was not.
 
 Close the text with two short lines: **How sure are we** (values describe an area
 of about 250 km² around each site, not the building, and come from climate
 models; exposed is not the same as damaged) and **Next step** (see each route).
 
-**Before you send, check:** the first bullet under Map and files is the full live
-map link; the panels are visible under Chart (the helper's
-line or the host's renderer; a file name or card is not enough), and, if map
-files exist, the map, GeoJSON and chart PNG are attached as download cards.
+**Before you send, check:** the first bullet under Dashboard and files is the full live
+dashboard link; the panels are visible under Chart (the helper's
+line or the host's renderer; a file name or card is not enough), and, if
+files exist, the dashboard, GeoJSON and chart PNG are attached as download cards.
 
 ## Step 1: collect the sites
 
@@ -149,7 +149,8 @@ one point per site with a `title` property (name, plus city when known) and
 numeric `tx_max_change`, `rx1day_change` (SSP5-8.5 minus
 baseline, in °C, mm), plus `<hazard>_<pathway>_change` for the other
 pathways. Any absolute `tx_max` in the file must be in °C, never kelvin. Leave
-out values CDT did not return. Then follow Map.
+out values CDT did not return. Then follow Map (Route 1). The dashboard needs
+CRC Open data, so Route 1 has no dashboard.
 
 Next step: offer other emissions futures, more hazards, or financial impact on
 the buildings with the same connection.
@@ -179,7 +180,8 @@ It takes several minutes. Read `pipeline_output/sites/summary.json`:
 (`early`), 2066–2085 (`late`) and the `change`, for the hottest day (°C), wettest
 day (mm) and wildfire weather (Fire Weather Index). The run also writes
 `pipeline_output/sites/sites.geojson` (fields such as `tx_max_2025_2035`,
-`tx_max_change`, the same for `rx1day` and `fwi`). Then follow Map.
+`tx_max_change`, the same for `rx1day` and `fwi`) and prints the dashboard lines
+(see Dashboard).
 
 Next step: "This free data covers one high-emissions future. For other futures,
 a historical baseline or financial impact, try a
@@ -202,32 +204,42 @@ show, then offer:
 If downloads fail, the sandbox likely blocks the network: ask to allow
 `pypi.org`, `raw.githubusercontent.com`, `data.riskthinking.ai`, or use Route 3.
 
-## Map (every route with sites; deliver it without being asked)
+## Dashboard (Route 2; deliver it without being asked)
 
-The Route 2 pipeline already builds the map and prints `Live map:`, `Map:` and
-`GeoJSON:` lines. If a line is missing, or the data came from Route 1, run
-(inside a checkout use `tools/build_map_page.py`):
+The pipeline builds the dashboard and prints `Live dashboard:`, `Link files:`,
+`Dashboard:`, `Data:` and a ready-made **Dashboard and files** list. The
+dashboard is one page: the answer, a switch between hazards and periods,
+interactive rankings and charts, and the hazard map of every site, in the same
+colours as the chart above. If the run printed `No live dashboard built`, say so
+and give the table and chart; never write a link of your own.
+
+- **Live link:** paste the pipeline's `- [Open the live dashboard](...)` line
+  unchanged as the first bullet of **Dashboard and files**, in the answer text.
+  Never shorten, retype or truncate it; if cut off, read it from
+  `live_dashboard_link.txt` next to the GeoJSON. Never attach
+  `live_dashboard.html`. Do not start a server or embed the dashboard in the
+  chat: it only works in a browser tab, so the static chart stays under Chart.
+- **Dashboard file:** `pipeline_output/sites/dashboard/index.html` (about 3 MB,
+  one self-contained file); opens in Chrome, Safari or Firefox and needs internet
+  for the map's basemap.
+- **GeoJSON:** `pipeline_output/sites/sites.geojson`, one point per site with its
+  values; also opens in QGIS, geojson.io or Kepler.gl.
+
+## Map (Route 1 only: CDT sites; deliver it without being asked)
+
+CDT results have no dashboard, so give the live map of the sites. Run (inside a
+checkout use `tools/build_map_page.py`):
 
 ```sh
 curl -fsSL -o build_map_page.py \
   https://raw.githubusercontent.com/RiskThinking/crc-docs/main/tools/build_map_page.py
 python build_map_page.py pipeline_output/sites/sites.geojson --link
-python build_map_page.py pipeline_output/sites/sites.geojson \
-  --output pipeline_output/sites/map --title "Sites on the CRC map"
 ```
 
-Always use this script, never a map of your own; keep its Settings control
-overlaid top-right. No coordinates means no map: say so.
-
-- **Live link:** paste the pipeline's `- [Open the live map](...)` line unchanged
-  as the first bullet of **Map and files**, in the answer text. Never shorten,
-  retype or truncate it; if cut off, read it from `live_map_link.txt` next to the
-  GeoJSON. Never attach `live_map.html`. Do not start a server or embed the map in the chat:
-  it only works in a browser tab.
-- **Map file:** `pipeline_output/sites/map/index.html` (about 3 MB); opens in
-  Chrome, Safari or Firefox and needs internet for the basemap.
-- **GeoJSON:** `pipeline_output/sites/sites.geojson`, one point per site with its
-  values; also opens in QGIS, geojson.io or Kepler.gl.
+Always use this script, never a map of your own. No coordinates means no map:
+say so. Paste its `Live map:` link as `- [Open the live map](URL)`, the first
+bullet of the files block, unchanged, and attach `sites.geojson` and the chart
+PNG.
 
 ## Rules
 
