@@ -6,8 +6,8 @@ description: Tells anyone how hot the hottest day of the year gets at a place to
 # How hot will the hottest day get?
 
 The person asking may not be an expert. Give them a short, honest answer they can
-repeat to someone else: one headline sentence, one small table, one chart when
-the host can draw it, and one line on how sure we are. Avoid jargon; when a term
+repeat to someone else: one headline sentence, one small table, one chart, a live
+dashboard link and one line on how sure we are. Avoid jargon; when a term
 is unavoidable, explain it in a few words.
 
 Latest version of this skill:
@@ -78,25 +78,98 @@ would show, then offer both options:
   [setup guide](https://github.com/RiskThinking/cdt-express-mcp#connect-by-url-recommended)).
   A [CDT Express trial](https://velo.riskthinking.ai/cdt-express) provides access.
 
-## 3. Answer
+## 3. Answer: four sections, always in this order
 
-1. **Headline**, for example: "In Phoenix, a 1-in-10-year hottest day is about
+Every reply has all four, including when the conversation already holds results
+for this place: then reuse the numbers, but still draw this reply's chart, get
+the live dashboard link (below) and copy the files into the downloads folder.
+Never answer with links to earlier files or a link in place of the chart.
+
+1. **Interpretation**: one headline sentence, then at most three short
+   bullets (what the numbers mean, how they change, how sure the route is).
+   Name the data route. For example: "In Phoenix, a 1-in-10-year hottest day is about
    50 °C today. By 2080 that heat comes about every 2 years."
    A "1-in-10-year" day has a 10% chance of happening in any given year.
 2. **Table:** rows for 1-in-2, 1-in-10 and 1-in-50-year hottest days; columns for
    each period or emissions future you have, in °C.
-3. **Chart**, when you can draw one: hottest-day temperature (y) against "1 in N
-   years" on a log scale (x), one line per period or future. Use one colour family
-   that darkens with time; label every line.
-4. **How sure are we**, one or two lines: values describe a city-sized area, not a
-   street; they come from climate models; a weather station shows the measured
-   past and can differ from the models, especially for rare extremes.
-5. **Next step**, one line matching the route:
-   - Route 1: offer to compare emissions futures or check buildings and financial
-     impact with the same connection.
-   - Route 2: "This free data covers one high-emissions future. For other futures,
-     a historical baseline or financial impact, try a
-     [CDT Express trial](https://velo.riskthinking.ai/cdt-express)."
+3. **Chart**: a line chart of hottest-day temperature in °C (y) against "1 in N years" on a log scale (x), one line per period or future, each line labelled. Title it with the place. Use light to dark orange (the dashboard's heat colours), darkening with time. Label axes with units. Draw it wide (e.g.
+   12 x 5 inches at 120 dpi), with readable labels and minimal margins.
+
+   The reader must see the chart directly under **Chart** in the final reply, with
+   tool activity collapsed, as a static image at the full width of the chat
+   column: never a thumbnail, a file name or a link instead. Choose the method by
+   what the client supports:
+   - **ChatGPT Work Mode:** use this run's chart PNG (draw it with matplotlib if
+     needed) and run, from the skill folder (for a URL-only run, download the
+     helper from the same directory and revision):
+
+         python3 scripts/prepare_inline_chart.py "$chart_png" --alt "$chart_description"
+
+     `$chart_description` is a short description of the metric and units. Copy
+     the one line it prints verbatim under **Chart** in the FINAL reply, on its
+     own line, outside a code block. A tool preview does not count. If it says
+     the image is too large, export a smaller PNG.
+   - **Another client with an inline chart or image renderer:** use its
+     final-message format.
+   - **No inline renderer, or it fails:** say so in the Chart section and keep
+     the table. Add one **Open the chart** link when the host provides a verified
+     PNG attachment from this run.
+4. **Dashboard and files** (Route 2, whenever the pipeline ran; see Dashboard):
+   - the pipeline's `- [Open the live dashboard](...)` line, unchanged (from the
+     bare URL in `live_dashboard_link.txt`, write
+     `- [Open the live dashboard](URL)`); it is the only link in the block;
+   - `<name>-dashboard.html: <short description>`, plain text;
+   - `<name>-data.csv: the numbers as a table`, plain text;
+   - `<name>-chart.png: <short description>`, plain text.
+
+   `<name>` is fresh and descriptive for this run, e.g. `phoenix-rerun` (place and
+   a word that differs from any earlier run in the conversation): never the
+   pipeline's generic `how-hot-` names, which an earlier run may
+   already have used. No links or backticks on file names.
+
+   Copy this run's dashboard (`pipeline_output/how_hot/dashboard/index.html`), the CSV and chart PNG into the
+   downloads folder (`/mnt/data` in ChatGPT, `/mnt/user-data/outputs` in Claude)
+   under those names, then attach exactly those files as download cards, shown
+   after your closing lines (write nothing after them). Never attach
+   `live_dashboard.html`, an earlier copy or a `chatgpt.com/library` URL, and
+   never write sandbox links. With no downloads folder, give plain-text paths
+   and rely on the live link. Never claim a file was provided if it was not.
+
+Close the text with two short lines.
+
+- **How sure are we** (one or two lines): values describe a city-sized area, not a
+  street; they come from climate models; a weather station shows the measured
+  past and can differ from the models, especially for rare extremes.
+- **Next step** (one line matching the route):
+  - Route 1: offer to compare emissions futures or check buildings and financial
+    impact with the same connection.
+  - Route 2: "This free data covers one high-emissions future. For other futures,
+    a historical baseline or financial impact, try a
+    [CDT Express trial](https://velo.riskthinking.ai/cdt-express)."
+
+**Before you send, check:** the chart is visible under Chart (the helper's line
+or the host's renderer; a file name or card is not enough); for Route 2, the first
+bullet under Dashboard and files is the full live link and the files are attached
+as download cards.
+
+## Dashboard (Route 2; deliver it without being asked)
+
+The pipeline builds the dashboard and prints `Live dashboard:`, `Link files:`,
+`Dashboard:`, `Data:` and a ready-made **Dashboard and files** list. The
+dashboard is one page: the answer, a switch between periods and return periods,
+and interactive charts, in the same colours as the chart above. If the run
+printed `No live dashboard built`, say so and give the table and chart; never
+write a link of your own. CDT results (Route 1) have no dashboard: give the
+interpretation, table and chart only.
+
+- **Live link:** paste the pipeline's `- [Open the live dashboard](...)` line
+  unchanged as the first bullet of **Dashboard and files**, in the answer text.
+  Never shorten, retype or truncate it; if cut off, read it from
+  `live_dashboard_link.txt` in the output folder. Never attach
+  `live_dashboard.html`. Do not start a server or embed the dashboard in the
+  chat: it only works in a browser tab, so the static chart stays under Chart.
+- **Dashboard file:** `pipeline_output/how_hot/dashboard/index.html` (about
+  0.6 MB, one self-contained file); opens in Chrome, Safari or Firefox.
 
 ## Rules
 

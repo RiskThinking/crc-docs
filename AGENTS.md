@@ -27,10 +27,12 @@ CI also packages every skill as an uploadable zip (`tools/package_skills.py`).
 
 **Always open the matching `SKILL.md` before answering, even when the request
 only names this repository and a route ("use CRC Open").** The company and
-sites skills must end with three map outputs the person can use: the full
-`Live map:` link, the `index.html` map file and the GeoJSON. Both pipelines print
-them under `Live map:`, `Map:` and `GeoJSON:`; pass all three on as links or
-files, never from memory.
+sites skills, like the other three, end with a **Dashboard and files** block:
+the full `Live dashboard:` link, the dashboard HTML file and the data files. Every
+pipeline prints them under `Live dashboard:`, `Dashboard:` and `Data:` with a
+ready-made list; pass them on as the link and files, never from memory.
+CDT-only results (no pipeline run) have no dashboard; company and sites still
+give a live map link there.
 
 ## Layout
 
@@ -39,8 +41,13 @@ files, never from memory.
   concepts.
 - `notebooks/sources/`: tours of individual public data sources.
 - `pipelines/<question>.py`: the headless answer; writes `summary.json`
-  (the company and sites pipelines also write `locations.geojson` / `sites.geojson` for the crc-viz map and print the live map link).
+  (the company and sites pipelines also write `locations.geojson` / `sites.geojson` for the crc-viz map). Every question pipeline ends by printing the live dashboard link.
   Other files in `pipelines/` back the source notebooks.
+- `tools/dashboard_specs.py`, `tools/build_dashboard_page.py`, `tools/deliver_dashboard.py`:
+  a skill's dashboard as a JSON spec, the page builder (also the live link and the
+  hosted viewers in `docs/dashboard/`), and the delivery step each pipeline calls.
+  Rebuild the viewers after `npm run build`:
+  `uv run python tools/build_viewers.py`.
 - `tools/build_map_page.py`: turns `locations.geojson` into one self-contained HTML file on the
   crc-viz hazard map (bundle built from the npm package in `tools/crc-viz-bundle`; see its docstring).
 - `tests/`: offline checks, plus live runs behind `CRC_DOCS_LIVE=1`. Pull requests
