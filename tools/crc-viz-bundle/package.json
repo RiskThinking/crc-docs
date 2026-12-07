@@ -7,7 +7,7 @@
     "build": "vite build && vite build --mode charts"
   },
   "dependencies": {
-    "@climateriskcommons/crc-viz": "0.5.0",
+    "@climateriskcommons/crc-viz": "0.6.0-alpha.0",
     "chart.js": "^4.6.2",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
