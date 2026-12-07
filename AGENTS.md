@@ -43,6 +43,8 @@ give a live map link there.
 - `pipelines/<question>.py`: the headless answer; writes `summary.json`
   (the company and sites pipelines also write `locations.geojson` / `sites.geojson` for the crc-viz map). Every question pipeline ends by printing the live dashboard link.
   Other files in `pipelines/` back the source notebooks.
+- `tools/build_reply.py`: writes `reply.md` (interpretation, table, chart, dashboard and
+  files) and `chart.png` from the dashboard spec; a skill sends `reply.md` unchanged.
 - `tools/dashboard_specs.py`, `tools/build_dashboard_page.py`, `tools/deliver_dashboard.py`:
   a skill's dashboard as a JSON spec, the page builder (also the live link and the
   hosted viewers in `docs/dashboard/`), and the delivery step each pipeline calls.
