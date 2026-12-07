@@ -17,5 +17,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tools import deliver_dashboard
 
 if __name__ == "__main__":
-    for path in deliver_dashboard.build_viewers(Path("docs/dashboard")):
+    folder = Path(__file__).resolve().parents[1] / "docs" / "dashboard"
+    for path in deliver_dashboard.build_viewers(folder):
         print(f"Wrote {path}.")

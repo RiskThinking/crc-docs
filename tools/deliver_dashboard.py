@@ -40,7 +40,7 @@ SKILLS = {
 
 def write_atomic(path: Path, text: str) -> None:
     with tempfile.NamedTemporaryFile(
-        "w", dir=path.parent, delete=False, suffix=".tmp"
+        "w", encoding="utf-8", dir=path.parent, delete=False, suffix=".tmp"
     ) as handle:
         handle.write(text)
     os.chmod(handle.name, 0o644)
@@ -97,10 +97,10 @@ def deliver(skill: str, output: Path, local: bool = True) -> str | None:
     pipeline's answer and files are still valid then).
     """
     make, prefix, data_files = SKILLS[skill]
-    summary = json.loads((output / "summary.json").read_text())
+    summary = json.loads((output / "summary.json").read_text(encoding="utf-8"))
     geojson = None
     if skill in ("sites", "company"):
-        geojson = json.loads((output / data_files[0]).read_text())
+        geojson = json.loads((output / data_files[0]).read_text(encoding="utf-8"))
     spec = make(summary, geojson) if geojson else make(summary)
     link = page.encode_link(spec)
     print(f"Live dashboard: {link}")

@@ -491,14 +491,14 @@ def sites(summary: dict[str, Any], geojson: dict[str, Any]) -> dict[str, Any]:
         top_name, top_val = ranked(h, "change")[0]
         tile_variants_top[h] = {
             "label": f"Biggest change in {name.lower()}",
-            "value": f"+{top_val:.{dec}f} {unit}",
+            "value": f"{signed(top_val, dec)} {unit}",
             "note": top_name,
             "colour": SWITCH_ON[SITE_SWITCH[h]],
             "icon": SITE_ICON[h],
         }
         tile_variants_avg[h] = {
             "label": f"Average change in {name.lower()}",
-            "value": f"+{sum(changes) / len(changes):.{dec}f} {unit}",
+            "value": f"{signed(sum(changes) / len(changes), dec)} {unit}",
             "note": f"{early} to {late}, {len(changes)} sites",
             "colour": SWITCH_ON[SITE_SWITCH[h]],
             "icon": SITE_ICON[h],
@@ -1111,10 +1111,10 @@ def company(summary: dict[str, Any], geojson: dict[str, Any]) -> dict[str, Any]:
         ],
         "caveats": [
             "Expected damage is a share of building value per year, assuming equal value per location.",
-            crc.get("assumptions", ""),
             CRC_OPEN_NOTE,
             HORIZON_NOTE,
-        ],
+        ]
+        + ([crc["assumptions"]] if crc.get("assumptions") else []),
         "footer": footer(summary),
     }
 
