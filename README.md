@@ -52,6 +52,25 @@ New to return periods and risk curves? Start with the five-minute primer:
 - **Run a pipeline.** Clone this repo, `uv sync --locked`, then `uv run python pipelines/<name>.py --help`.
   Each writes a `summary.json` with a plain-language answer and full provenance.
 
+## Dashboards
+
+When an assistant answers with CRC Open, every question skill ends with a dashboard
+you can open and share: a headline and bullets, a table that follows the switches
+(return period, hazard, view), and interactive charts. The company and sites
+dashboards add a map. You get it two ways:
+
+- **A live link.** The whole dashboard is packed into the link's `#` part, so
+  nothing is uploaded; the link opens the hosted viewer in
+  [docs/dashboard](docs/dashboard/) on GitHub Pages
+  (`riskthinking.github.io/crc-docs/dashboard/`).
+- **One HTML file.** The same dashboard as a single self-contained file that
+  opens in Chrome, Safari or Firefox (the map also needs internet for the basemap).
+
+The pipelines build both as their last step and print them. CDT-only answers have
+no dashboard, because they do not run a pipeline; company and sites still give a
+live map link for CDT locations. How it is built and how to rebuild the hosted
+viewers: [docs/dashboard/README.md](docs/dashboard/README.md).
+
 ## What each data route gives you
 
 | | Free public data | CRC Open | CDT |
