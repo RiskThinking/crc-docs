@@ -20,7 +20,7 @@ def prepare_chart(png: Path, workspace: Path, alt: str) -> str:
     if not width or not height or not alt.strip():
         raise ValueError("Provide a nonempty chart and description.")
 
-    name = f"crc-damage-chart-{uuid4().hex}"
+    name = f"crc-chart-{uuid4().hex}"
     encoded = base64.b64encode(data).decode("ascii")
     fragment = (
         f'<figure id="{name}" style="margin:0;width:100%;min-width:100%">\n'

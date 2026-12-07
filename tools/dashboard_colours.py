@@ -20,7 +20,9 @@ _IMPACT_FILE = (
 )
 
 # Damage and risk: pale peach to dark red, as on the map.
-IMPACT_REDS: list[str] = list(json.loads(_IMPACT_FILE.read_text()).values())
+IMPACT_REDS: list[str] = list(
+    json.loads(_IMPACT_FILE.read_text(encoding="utf-8")).values()
+)
 RED_EARLY, RED_LATE = IMPACT_REDS[2], IMPACT_REDS[8]
 
 # Hazard families (crc-viz HAZARD_COLOURS).

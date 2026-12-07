@@ -355,7 +355,7 @@ PAGE = """<!doctype html>
 
 def write_atomic(path: Path, text: str) -> None:
     with tempfile.NamedTemporaryFile(
-        "w", dir=path.parent, delete=False, suffix=".tmp"
+        "w", encoding="utf-8", dir=path.parent, delete=False, suffix=".tmp"
     ) as handle:
         handle.write(text)
     os.chmod(handle.name, 0o644)
@@ -422,9 +422,9 @@ def build(spec: dict[str, Any], output: Path, viz: Path = ASSETS) -> Path:
     data = json.dumps(spec, separators=(",", ":")).replace("</", "<\\/")
     page = PAGE.format(
         title=spec["title"],
-        viz_css=css_file.read_text().replace("</style", "<\\/style"),
+        viz_css=css_file.read_text(encoding="utf-8").replace("</style", "<\\/style"),
         css=CSS.replace("/*ROOT*/", css_vars()),
-        js=js_file.read_text().replace("</script", "<\\/script"),
+        js=js_file.read_text(encoding="utf-8").replace("</script", "<\\/script"),
         spec=data,
         boot=BOOT,
     )
@@ -502,9 +502,13 @@ def build_viewer(output: Path, with_map: bool, viz: Path = ASSETS) -> Path:
     # BOOT reads the global SPEC, which the loader sets once the link is decoded.
     page = PAGE.replace("const SPEC = {spec};\n", "").format(
         title="CRC dashboard",
-        viz_css=(viz / f"{name}.css").read_text().replace("</style", "<\\/style"),
+        viz_css=(viz / f"{name}.css")
+        .read_text(encoding="utf-8")
+        .replace("</style", "<\\/style"),
         css=CSS.replace("/*ROOT*/", css_vars()),
-        js=(viz / f"{name}.js").read_text().replace("</script", "<\\/script"),
+        js=(viz / f"{name}.js")
+        .read_text(encoding="utf-8")
+        .replace("</script", "<\\/script"),
         boot=boot,
     )
     output.mkdir(parents=True, exist_ok=True)
