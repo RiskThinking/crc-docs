@@ -13,6 +13,8 @@ into the link; the page file is the same dashboard as one self-contained HTML fi
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 import os
 import shutil
@@ -21,6 +23,7 @@ import urllib.request
 from pathlib import Path
 
 from tools import build_dashboard_page as page
+from tools import build_reply
 from tools import dashboard_specs as specs
 
 BUNDLE_URL = (
@@ -33,9 +36,9 @@ HOST_DOWNLOADS = (Path("/mnt/user-data/outputs"), Path("/mnt/data"))
 SKILLS = {
     "how_hot": (specs.how_hot, "how-hot", ["return_levels.csv"]),
     "how_hard_rain": (specs.how_hard_rain, "how-hard-rain", ["return_levels.csv"]),
-    "farm": (specs.farm, "farm", []),
-    "sites": (specs.sites, "sites", ["sites.geojson"]),
-    "company": (specs.company, "company", ["locations.geojson"]),
+    "farm": (specs.farm, "farm", ["measures.csv"]),
+    "sites": (specs.sites, "sites", ["sites.geojson", "site_hazards.csv"]),
+    "company": (specs.company, "company", ["locations.geojson", "locations.csv"]),
 }
 
 
@@ -46,6 +49,20 @@ def write_atomic(path: Path, text: str) -> None:
         handle.write(text)
     os.chmod(handle.name, 0o644)
     os.replace(handle.name, path)
+
+
+def farm_measures_csv(summary: dict) -> str:
+    """The farm's four measures, early against late, as CSV (the pipeline writes only JSON)."""
+    crc = summary["b_crc_open"]
+    early, late = crc["windows"]
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\n")
+    writer.writerow(["measure", "unit", early, late, "change_percent"])
+    for key, (name, unit) in specs.FARM_MEASURES.items():
+        if key in crc["measures"]:
+            m = crc["measures"][key]
+            writer.writerow([name, unit, m[early], m[late], m["change_percent"]])
+    return out.getvalue()
 
 
 def find_bundle(with_map: bool, download: bool = True) -> Path | None:
@@ -103,6 +120,10 @@ def deliver(skill: str, output: Path, local: bool = True) -> str | None:
     if skill in ("sites", "company"):
         geojson = json.loads((output / data_files[0]).read_text(encoding="utf-8"))
     spec = make(summary, geojson) if geojson else make(summary)
+    if skill == "farm":
+        write_atomic(output / "measures.csv", farm_measures_csv(summary))
+    # attach only the data files this run wrote (an older pipeline may lack one)
+    data_files = [n for n in data_files if (output / n).is_file()]
     link = page.encode_link(spec)
     print(f"Live dashboard: {link}")
     write_atomic(output / "live_dashboard_link.txt", link + "\n")
@@ -131,26 +152,62 @@ def deliver(skill: str, output: Path, local: bool = True) -> str | None:
         )
     for name in data_files:
         print(f"Data: {(output / name).resolve()}")
+    chart = output / "chart.png"
+    if not build_reply.draw_chart(spec, chart, skill, summary):
+        chart = None
+    else:
+        print(f"Chart: {chart.resolve()}")
+    chart2 = output / "chart-2.png"
+    if chart and build_reply.draw_second_chart(skill, summary, geojson, chart2):
+        print(f"Chart 2: {chart2.resolve()}")
+    else:
+        chart2 = None
     files = {f"{prefix}-{n}": output / n for n in data_files}
+    if chart:
+        files = {f"{prefix}-chart.png": chart} | files
+    if chart2:
+        files = {f"{prefix}-chart-2.png": chart2} | files
     if dashboard:
         files = {f"{prefix}-dashboard.html": dashboard} | files
     shared = publish_downloads(files)
-    print(
-        "Paste this Dashboard and files list into your answer unchanged. The live "
-        "dashboard line is the only link; the file names are plain text, never links:"
-    )
-    print(f"- [Open the live dashboard]({link})")
+    listing = [f"- [Open the live dashboard]({link})"]
     note = " (download button below)" if shared else ""
     if dashboard:
         shown = f"{prefix}-dashboard.html" if shared else str(dashboard.resolve())
-        print(
+        listing.append(
             f"- {shown}: the interactive dashboard as one file{note}; opens in "
             "Chrome, Safari or Firefox"
         )
+    if chart:
+        shown = f"{prefix}-chart.png" if shared else str(chart.resolve())
+        listing.append(f"- {shown}: the chart as an image{note}")
+    if chart2:
+        shown = f"{prefix}-chart-2.png" if shared else str(chart2.resolve())
+        listing.append(f"- {shown}: the second chart as an image{note}")
     kinds = {".csv": "the numbers as a table", ".geojson": "the map data"}
     for name in data_files:
         shown = f"{prefix}-{name}" if shared else str((output / name).resolve())
-        print(f"- {shown}: {kinds[Path(name).suffix]}{note}")
+        listing.append(f"- {shown}: {kinds[Path(name).suffix]}{note}")
+    reply = output / "reply.md"
+    write_atomic(
+        reply,
+        build_reply.reply_md(
+            spec,
+            listing,
+            chart.resolve() if chart else None,
+            skill,
+            summary,
+            chart2.resolve() if chart2 else None,
+        ),
+    )
+    print(
+        f"Reply: {reply.resolve()} (the whole answer: interpretation, table, chart, "
+        "dashboard and files). Paste it into your answer unchanged, replacing the "
+        "[[CHART ...]] line with the chart and attaching the files. The Dashboard and "
+        "files list is the only place for links; the file names are plain text."
+    )
+    print("Dashboard and files list:")
+    print("\n".join(listing))
     return link
 
 

@@ -582,3 +582,286 @@ def test_table_clicks_must_name_real_switch_values() -> None:
     bad["panels"][0]["variants"][""]["props"]["rowSets"][1] = {"rp": "99"}
     with pytest.raises(ValueError, match="not a switch value"):
         page.check_spec(bad)
+
+
+def _reply_spec() -> dict:
+    return {
+        "title": "T",
+        "answer": "Headline. Bullet one. Bullet two.",
+        "intro": {"headline": "Headline.", "bullets": ["Bullet one.", "Bullet two."]},
+        "tiles": [],
+        "controls": [{"id": "rp", "options": [{"value": "2"}], "default": "2"}],
+        "panels": [
+            {
+                "id": "table",
+                "table": True,
+                "depends": ["rp"],
+                "variants": {
+                    "2": {
+                        "kind": "table",
+                        "props": {"columns": ["A", "B"], "rows": [["x", "1"]]},
+                    }
+                },
+            },
+            {
+                "id": "bars",
+                "title": "Bars",
+                "depends": [],
+                "variants": {
+                    "": {
+                        "kind": "bar",
+                        "props": {
+                            "categories": ["a", "b"],
+                            "bars": [{"label": "v", "values": [1, 2], "color": "#c00"}],
+                        },
+                    }
+                },
+            },
+        ],
+        "caveats": ["Caveat one.", "Caveat two.", "Caveat three."],
+    }
+
+
+def test_reply_has_every_section_in_order(tmp_path) -> None:
+    from tools import build_reply
+
+    text = build_reply.reply_md(
+        _reply_spec(), ["- [Open the live dashboard](https://x/#a)"], tmp_path / "c.png"
+    )
+    heads = [line for line in text.splitlines() if line.startswith("## ")]
+    assert heads == [
+        "## Interpretation",
+        "## Table",
+        "## Charts",
+        "## Dashboard and files",
+    ]
+    assert "**Headline.**" in text and "- Bullet one." in text
+    assert "| A | B |" in text and "| x | 1 |" in text
+    assert '[[CHART path="' in text and "[Open the live dashboard]" in text
+    assert "Caveat two." in text and "Caveat three." not in text
+
+
+def test_reply_says_so_when_there_is_no_chart() -> None:
+    from tools import build_reply
+
+    text = build_reply.reply_md(_reply_spec(), ["- x"], None)
+    assert "[[NO CHART" in text and "## Charts" in text
+
+
+def test_chart_png_is_drawn_when_matplotlib_is_installed(tmp_path) -> None:
+    import pytest
+
+    pytest.importorskip("matplotlib")
+    from tools import build_reply
+
+    out = tmp_path / "chart.png"
+    assert build_reply.draw_chart(_reply_spec(), out)
+    assert out.read_bytes()[:4] == b"\x89PNG"
+
+
+def _sites_summary() -> dict:
+    def entry(change: float) -> dict:
+        return {"early": 1.0, "late": 1.0 + change, "change": change}
+
+    sites = {
+        "A": {"tx_max": entry(4.5), "rx1day": entry(5), "fwi": entry(1)},
+        "B": {"tx_max": entry(4.0), "rx1day": entry(9), "fwi": entry(2)},
+        "C": {"tx_max": entry(3.0), "rx1day": entry(8), "fwi": entry(7)},
+        "D": {"tx_max": entry(2.0), "rx1day": entry(1), "fwi": entry(3)},
+        "E": {"tx_max": entry(1.0), "rx1day": entry(2), "fwi": entry(4)},
+    }
+    windows = {"early": ["2021-2030", "2031-2040"], "late": ["2066-2075", "2076-2085"]}
+    return {"b_crc_open": {"one_in_10": sites, "windows": windows}}
+
+
+def test_sites_table_lists_the_leaders_of_every_hazard_with_the_best_in_bold() -> None:
+    from tools import build_reply
+
+    lines = build_reply.sites_table(_sites_summary()).splitlines()
+    rows = {line.split("|")[1].strip(): line for line in lines if line.startswith("| ")}
+    # top 3 per hazard: hottest A B C, wettest B C A, wildfire C E D
+    assert set(rows) - {"Site"} == {"A", "B", "C", "D", "E"}
+    assert "**+4.5**" in rows["A"] and "**+9**" in rows["B"] and "**+7**" in rows["C"]
+    assert lines[-1] == "The 3 largest changes per hazard, of 5 sites run."
+
+
+def test_custom_charts_are_drawn_from_the_summary(tmp_path) -> None:
+    import pytest
+
+    pytest.importorskip("matplotlib")
+    from tools import build_reply
+
+    summaries = {
+        "how_hard_rain": {
+            "place": {"name": "P"},
+            "b_crc_open": {"return_levels_mm": {"2021-2040": {"10": 40.0}}},
+        },
+        "farm": {
+            "place": {"name": "P"},
+            "b_crc_open": {
+                "measures": {
+                    "annual_rain_1_in_10_dry_mm": {
+                        "2021-2040": 300.0,
+                        "2066-2085": 250.0,
+                        "change_percent": -17.0,
+                    }
+                }
+            },
+        },
+        "sites": _sites_summary(),
+        "company": {
+            "brand": "B",
+            "b_crc_open": {
+                "windows": {"early": ["2021-2030"], "late": ["2076-2085"]},
+                "average_expected_damage_pct": {
+                    "total": {"early": 0.5, "late": 0.6},
+                    "cyclone": {"early": 0.4, "late": 0.4},
+                    "rx1day": {"early": 0.1, "late": 0.2},
+                },
+            },
+        },
+    }
+    for skill, summary in summaries.items():
+        out = tmp_path / f"{skill}.png"
+        assert build_reply.draw_chart({}, out, skill, summary), skill
+        assert out.read_bytes()[:4] == b"\x89PNG"
+
+
+def test_sites_chart_keeps_negative_changes(tmp_path) -> None:
+    import pytest
+
+    pytest.importorskip("matplotlib")
+    from tools import build_reply
+
+    summary = _sites_summary()
+    for site in summary["b_crc_open"]["one_in_10"].values():
+        site["rx1day"]["change"] = -abs(site["rx1day"]["change"])
+    out = tmp_path / "sites.png"
+    assert build_reply.draw_chart({}, out, "sites", summary)
+
+
+def test_company_second_chart_lists_the_most_exposed_locations(tmp_path) -> None:
+    import pytest
+
+    pytest.importorskip("matplotlib")
+    from tools import build_reply
+
+    def feature(name: str, city: str, damage: float) -> dict:
+        props = {"name": name, "city": city, "total_damage_2070_2080": damage}
+        return {"type": "Feature", "properties": props, "geometry": None}
+
+    geojson = {
+        "features": [feature("Shop", "Miami", 0.5), feature("Shop", "Miami", 0.4)]
+        + [feature(f"Store {i}", "Tampa", 0.1 + i / 100) for i in range(12)]
+    }
+    summary = {"b_crc_open": {"windows": {"late": ["2066-2075", "2076-2085"]}}}
+    out = tmp_path / "chart-2.png"
+    assert build_reply.draw_second_chart("company", summary, geojson, out)
+    assert out.read_bytes()[:4] == b"\x89PNG"
+    assert not build_reply.draw_second_chart("unknown", summary, geojson, out)
+    text = build_reply.reply_md(
+        {"title": "T", "answer": "A", "panels": [], "controls": []},
+        ["- x"],
+        out,
+        "company",
+        summary,
+        out,
+    )
+    assert text.count("[[CHART") == 2
+
+
+def test_how_hot_second_chart_shows_how_often_the_heat_returns(tmp_path) -> None:
+    import pytest
+
+    pytest.importorskip("matplotlib")
+    from tools import build_reply
+
+    summary = {
+        "place": {"name": "P"},
+        "b_crc_open": {
+            "baseline_1_in_10_c": 49.7,
+            "baseline_1_in_10_becomes_every_n_years": {
+                "2021-2030": 10.0,
+                "2076-2085": 1.7,
+            },
+        },
+    }
+    out = tmp_path / "chart-2.png"
+    assert build_reply.draw_second_chart("how_hot", summary, None, out)
+    assert out.read_bytes()[:4] == b"\x89PNG"
+    summary["b_crc_open"].pop("baseline_1_in_10_becomes_every_n_years")
+    assert not build_reply.draw_second_chart("how_hot", summary, None, out)
+
+
+def test_rain_second_chart_shows_how_often_the_rain_returns(tmp_path) -> None:
+    import pytest
+
+    pytest.importorskip("matplotlib")
+    from tools import build_reply
+
+    summary = {
+        "place": {"name": "P"},
+        "b_crc_open": {
+            "baseline_1_in_10_mm": 48.5,
+            "baseline_1_in_10_becomes_every_n_years": {
+                "2021-2040": 10.0,
+                "2066-2095": 4.1,
+            },
+        },
+    }
+    out = tmp_path / "chart-2.png"
+    assert build_reply.draw_second_chart("how_hard_rain", summary, None, out)
+    assert out.read_bytes()[:4] == b"\x89PNG"
+
+
+def test_farm_and_sites_second_charts_are_drawn(tmp_path) -> None:
+    import pytest
+
+    pytest.importorskip("matplotlib")
+    from tools import build_reply
+
+    farm = {
+        "place": {"name": "P"},
+        "b_crc_open": {
+            "windows": {"2021-2040": [2021, 2040], "2066-2085": [2066, 2085]},
+            "measures": {
+                "annual_rain_typical_mm": {"change_percent": -13.0},
+                "longest_dry_spell_1_in_10_days": {"change_percent": 36.0},
+            },
+        },
+    }
+    out = tmp_path / "farm.png"
+    assert build_reply.draw_second_chart("farm", farm, None, out)
+    out = tmp_path / "sites.png"
+    assert build_reply.draw_second_chart("sites", _sites_summary(), None, out)
+    assert out.read_bytes()[:4] == b"\x89PNG"
+
+
+def test_every_skill_delivers_a_csv() -> None:
+    from tools import deliver_dashboard
+
+    for skill, (_, _, files) in deliver_dashboard.SKILLS.items():
+        assert any(name.endswith(".csv") for name in files), skill
+
+
+def test_farm_measures_csv_has_one_row_per_measure() -> None:
+    import csv
+    import io
+
+    from tools import deliver_dashboard
+
+    summary = {
+        "b_crc_open": {
+            "windows": {"2021-2040": [2021], "2066-2085": [2066]},
+            "measures": {
+                "annual_rain_typical_mm": {
+                    "2021-2040": 400.0,
+                    "2066-2085": 350.0,
+                    "change_percent": -12.5,
+                }
+            },
+        }
+    }
+    rows = list(csv.reader(io.StringIO(deliver_dashboard.farm_measures_csv(summary))))
+    assert rows[0] == ["measure", "unit", "2021-2040", "2066-2085", "change_percent"]
+    assert rows[1] == ["Typical year's rain", "mm", "400.0", "350.0", "-12.5"]
