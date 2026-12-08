@@ -99,7 +99,9 @@ def test_how_hard_rain_pipeline(tmp_path: Path) -> None:
     from pipelines.how_hard_will_it_rain import main
 
     # ERA5's hourly 0.25 degree store reads about 16 GB per year: skipped here.
-    summary = main(["--output", str(tmp_path), "--skip-era5", "--skip-cdt"])
+    summary = main(
+        ["--output", str(tmp_path), "--skip-era5", "--skip-cdt", "--short-link", "no"]
+    )
     assert summary["a_era5"] == {"available": False, "reason": "skipped"}
     crc_open = summary["b_crc_open"]
     assert crc_open["late_1_in_10_mm"] > crc_open["baseline_1_in_10_mm"]
@@ -173,7 +175,9 @@ def test_which_sites_cdt() -> None:
 def test_will_my_farm_get_drier_pipeline(tmp_path: Path) -> None:
     from pipelines.will_my_farm_get_drier import main
 
-    summary = main(["--output", str(tmp_path), "--skip-edo", "--skip-cdt"])
+    summary = main(
+        ["--output", str(tmp_path), "--skip-edo", "--skip-cdt", "--short-link", "no"]
+    )
     measures = summary["b_crc_open"]["measures"]
     assert measures["longest_dry_spell_1_in_10_days"]["change_percent"] > 0
     assert measures["annual_rain_1_in_10_dry_mm"]["change_percent"] < 0

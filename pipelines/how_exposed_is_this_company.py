@@ -145,6 +145,19 @@ def read_json(
     return data
 
 
+def ca_bundle() -> str:
+    """The certificate bundle a sandbox points Python at, or "" when there is none.
+
+    DuckDB checks HTTPS against its own list, which fails behind a proxy that re-signs
+    traffic (some chat sandboxes); Python's tools use the bundle those variables name.
+    """
+    for name in ("SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE"):
+        path = os.environ.get(name, "")
+        if path and Path(path).is_file():
+            return path
+    return ""
+
+
 def sql_text(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
@@ -219,6 +232,9 @@ def find_locations(
         parameters += categories
     with duckdb.connect() as connection:
         connection.execute("INSTALL httpfs; LOAD httpfs; SET s3_region = 'us-west-2'")
+        bundle = ca_bundle()
+        if bundle:  # certificate checks stay on; DuckDB just trusts the same bundle
+            connection.execute(f"SET ca_cert_file = {sql_text(bundle)}")
         table = connection.execute(
             f"""
             SELECT id AS asset_id, names.primary AS name, basic_category AS category,
@@ -673,11 +689,12 @@ DASHBOARD_TOOL_FILES = (
     "tools/build_dashboard_page.py",
     "tools/build_reply.py",
     "tools/deliver_dashboard.py",
+    "tools/link_templates.json",
     "assets/impact_risk_colours.json",
 )
 
 
-def deliver_dashboard(skill: str, output: Path) -> None:
+def deliver_dashboard(skill: str, output: Path, short_link: bool) -> None:
     """Print the live dashboard link, the page file and the downloads (see tools/deliver_dashboard.py).
 
     A script downloaded on its own has no ``tools/`` folder, so the tool is fetched from
@@ -696,7 +713,7 @@ def deliver_dashboard(skill: str, output: Path) -> None:
         sys.path.insert(0, str(root))
         from tools import deliver_dashboard
 
-        deliver_dashboard.deliver(skill, output, local=local)
+        deliver_dashboard.deliver(skill, output, local=local, short=short_link)
     except Exception as error:  # noqa: BLE001 - the answer and its files are still good without it
         print(f"No live dashboard built ({type(error).__name__}: {error}).")
 
@@ -764,6 +781,12 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
     )
     parser.add_argument(
         "--skip-cdt", action="store_true", help="Do not call CDT even when a key is set"
+    )
+    parser.add_argument(
+        "--short-link",
+        choices=("yes", "no"),
+        required=True,
+        help="yes only after the person allowed sending the dashboard's data to CRC's link service (the skill asks first); no keeps the full link",
     )
     args = parser.parse_args(argv)
     bounds = tuple(args.bounds)
@@ -842,7 +865,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         )
     print(answer)
     if places["available"]:
-        deliver_dashboard("company", args.output)
+        deliver_dashboard("company", args.output, args.short_link == "yes")
 
     return summary
 

@@ -39,6 +39,8 @@ in ``tools/crc-viz-bundle``.
 from __future__ import annotations
 
 import base64
+import functools
+import hashlib
 import json
 import os
 import tempfile
@@ -441,6 +443,10 @@ DASHBOARD_URL = "https://riskthinking.github.io/crc-docs/dashboard/"
 
 VIEWER_BOOT = """
 (function () {
+  var TEMPLATES = TEMPLATES_SOURCE;
+  function toBytes(text) {
+    return Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), function (c) { return c.charCodeAt(0); });
+  }
   var problems = document.getElementById("problems");
   function fail(text) {
     problems.style.display = "block"; problems.textContent = text;
@@ -448,13 +454,24 @@ VIEWER_BOOT = """
     box.textContent = "This dashboard link is incomplete or was changed on the way (chat apps sometimes cut or retype long links). Ask for the link again, or open the dashboard file that came with the answer.";
     document.querySelector(".wrap").prepend(box);
   }
-  function load() {
-    var text = location.hash.slice(1).replace(/-/g, "+").replace(/_/g, "/");
-    if (!text) throw new Error("This page needs a dashboard link with data after the # sign.");
-    var bytes = Uint8Array.from(atob(text), function (c) { return c.charCodeAt(0); });
+  function loadNow() {
+    var raw = location.hash.slice(1);
+    if (!raw) throw new Error("This page needs a dashboard link with data after the # sign.");
+    // a template link is "<template>.<id>.<data>": the data continues the template's own
+    // compressed bytes, so the page feeds those in first and drops the template's text
+    var made = /^([A-Za-z0-9_]+)[.]([0-9a-f]{8})[.](.*)$/.exec(raw), head = null, skip = 0;
+    if (made) {
+      var tpl = TEMPLATES[made[1]];
+      if (!tpl || tpl.i !== made[2]) throw new Error("this link was made for a newer version of the dashboard page. Reload the page, or open the dashboard file that came with the answer");
+      head = toBytes(tpl.p); skip = tpl.n; raw = made[3];
+    }
+    var tail = toBytes(raw), bytes = new Uint8Array((head ? head.length : 0) + tail.length);
+    if (head) bytes.set(head);
+    bytes.set(tail, head ? head.length : 0);
     var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
-    return new Response(stream).text().then(JSON.parse);
+    return new Response(stream).text().then(function (text) { return JSON.parse(text.slice(skip)); });
   }
+  function load() { return new Promise(function (done) { done(loadNow()); }); }
   load().then(function (pack) {
     var spec = pack.spec, g = pack.geo;
     if (g) spec.map.geojson = { type: "FeatureCollection", features: g.r.map(function (r) {
@@ -476,21 +493,225 @@ def link_base(spec: dict[str, Any], base: str = DASHBOARD_URL) -> str:
     return base + ("map/" if spec.get("map") else "charts/")
 
 
-def encode_link(spec: dict[str, Any], base: str = DASHBOARD_URL) -> str:
-    """A link to the hosted dashboard with the whole spec packed into the #fragment."""
+# A link carries its data in the URL, and chats cut or skip a very long one, so a link
+# holds at most this many map locations and this many points per distribution; the
+# dashboard file keeps everything.
+LINK_MAP_LIMIT = 100
+LINK_SERIES_POINTS = 100
+
+
+def thin_values(values: list[float], points: int = LINK_SERIES_POINTS) -> list[float]:
+    """``points`` evenly spaced quantiles of ``values``: the same distribution, fewer numbers."""
+    if len(values) <= points:
+        return values
+    ordered = sorted(values)
+    last = len(ordered) - 1
+    return [ordered[round(i * last / (points - 1))] for i in range(points)]
+
+
+def thin_series(node: Any) -> Any:
+    """A copy of ``node`` whose long numeric ``values`` lists are replaced by quantiles."""
+    if isinstance(node, dict):
+        return {
+            k: thin_values(v)
+            if k == "values"
+            and isinstance(v, list)
+            and len(v) > LINK_SERIES_POINTS
+            and all(isinstance(x, (int, float)) for x in v)
+            else thin_series(v)
+            for k, v in node.items()
+        }
+    if isinstance(node, list):
+        return [thin_series(v) for v in node]
+    return node
+
+
+def link_locations(
+    spec: dict[str, Any], limit: int = LINK_MAP_LIMIT
+) -> tuple[dict[str, Any], int]:
+    """The map's GeoJSON cut to the ``limit`` most exposed locations, and the full count.
+
+    Each map state colours by one property (its ``visKey``); the kept locations are the
+    top of every one of those, so each hazard and period still shows its worst places.
+    """
+    geojson = spec["map"]["geojson"]
+    features = geojson["features"]
+    if len(features) <= limit:
+        return geojson, len(features)
+    keys = list(
+        dict.fromkeys(
+            s["visKey"]
+            for s in spec["map"].get("states", {}).values()
+            if s.get("visKey")
+        )
+    )
+    keep: set[int] = set()
+    per_key = max(1, limit // max(1, len(keys)))
+    for key in keys:
+        ranked = sorted(
+            (
+                i
+                for i, f in enumerate(features)
+                if isinstance(f["properties"].get(key), (int, float))
+            ),
+            key=lambda i: features[i]["properties"][key],
+            reverse=True,
+        )
+        keep.update(ranked[:per_key])
+    for i in range(len(features)):  # fill any room left, in file order
+        if len(keep) >= limit:
+            break
+        keep.add(i)
+    kept = [features[i] for i in sorted(keep)][:limit]
+    return {**geojson, "features": kept}, len(features)
+
+
+# ------------------------------------------------------------- link templates
+# Most of a dashboard's spec is wording that is the same in every run. For the charts-only
+# skills the hosted page carries a reference spec per skill (``tools/link_templates.json``)
+# and a link continues that template's own compressed stream: the page feeds the
+# template's compressed bytes to the browser's decompressor first, so the link's data can
+# point back into the template text and only has to spell out what is new. That takes a
+# charts-only link from about 2,500 characters to about 600. A link is
+# ``<template>.<id>.<data>``; the id says which version of the template it continues.
+TEMPLATES_FILE = Path(__file__).with_name("link_templates.json")
+
+
+def _pack_text(spec: dict[str, Any]) -> str:
+    return json.dumps({"spec": spec}, separators=(",", ":"), ensure_ascii=False)
+
+
+def template_id(spec: dict[str, Any]) -> str:
+    text = json.dumps(spec, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha1(text.encode("utf-8")).hexdigest()[:8]
+
+
+def template_ready(spec: Any) -> bool:
+    """True when every string in ``spec`` stays in the basic plane, as the page counts it."""
+    if isinstance(spec, str):
+        return all(ord(c) < 0x10000 for c in spec)
+    if isinstance(spec, dict):
+        return all(template_ready(v) for v in spec.values())
+    if isinstance(spec, list):
+        return all(template_ready(v) for v in spec)
+    return True
+
+
+def _primed(text: str) -> tuple[Any, bytes]:
+    """A raw-deflate stream that has written ``text`` and flushed, and those bytes.
+
+    A sync flush ends on a byte boundary and keeps the history, so whatever is compressed
+    next can refer back into ``text``.
+    """
+    stream = zlib.compressobj(9, zlib.DEFLATED, -15)
+    return stream, stream.compress(text.encode("utf-8")) + stream.flush(
+        zlib.Z_SYNC_FLUSH
+    )
+
+
+@functools.cache
+def link_templates() -> dict[str, dict[str, Any]]:
+    """``{name: {"i": id, "s": spec, "text": ..., "prefix": bytes}}`` from the file."""
+    if not TEMPLATES_FILE.is_file():
+        return {}
+    out = {}
+    for name, spec in json.loads(TEMPLATES_FILE.read_text(encoding="utf-8")).items():
+        text = _pack_text(spec)
+        out[name] = {
+            "i": template_id(spec),
+            "s": spec,
+            "text": text,
+            "prefix": _primed(text)[1],
+        }
+    return out
+
+
+def viewer_templates(with_map: bool | None = None) -> dict[str, dict[str, Any]]:
+    """What a hosted page needs of each template: id, compressed prefix, text length.
+
+    The map page gets the templates of dashboards with a map, the charts page the rest.
+    """
+    return {
+        name: {
+            "i": t["i"],
+            "p": base64.b64encode(t["prefix"]).decode("ascii"),
+            "n": len(t["text"]),
+        }
+        for name, t in link_templates().items()
+        if with_map is None or bool(t["s"].get("map")) == with_map
+    }
+
+
+def encode_link(
+    spec: dict[str, Any], base: str = DASHBOARD_URL, template: str | None = None
+) -> str:
+    """A link to the hosted dashboard with the spec packed into the #fragment."""
+    page, data = encode_link_parts(spec, base, template)
+    return page + "#" + data
+
+
+def link_pack(spec: dict[str, Any]) -> dict[str, Any]:
+    """What a link carries: the spec (thinned) and, for a map, its locations in packed form.
+
+    The map's own spec lists no locations (the page rebuilds them from ``geo``).
+    """
     check_spec(spec)
-    body = dict(spec)
+    body = thin_series(dict(spec))
     pack: dict[str, Any] = {"spec": body}
     if spec.get("map"):
+        geojson, total = link_locations(spec)
+        shown = len(geojson["features"])
         body["map"] = {k: v for k, v in spec["map"].items() if k != "geojson"}
-        pack["geo"] = pack_geojson(spec["map"]["geojson"])
-    text = json.dumps(pack, separators=(",", ":"), ensure_ascii=False)
-    return link_base(spec, base) + "#" + deflate_text(text)
+        if shown < total:
+            note = (
+                f"Showing the {shown} most exposed of {total} locations here; the "
+                "downloaded dashboard file shows all of them."
+            )
+            body["map"]["caption"] = f"{body['map'].get('caption', '')} {note}".strip()
+        pack["geo"] = pack_geojson(geojson)
+    return pack
+
+
+def encode_link_parts(
+    spec: dict[str, Any], base: str = DASHBOARD_URL, template: str | None = None
+) -> tuple[str, str]:
+    """The hosted viewer's URL and the packed data that goes after its ``#``.
+
+    Long distributions are thinned and a large map is cut to its most exposed locations (see
+    ``LINK_MAP_LIMIT``); the page says so. ``build`` writes the complete dashboard. With
+    ``template`` (a skill name; its ``skill`` and ``skill_*`` entries in
+    ``link_templates.json``) the link continues the closest template's stream when that
+    gives a shorter link; for a map the locations still travel in the link.
+    """
+    text = json.dumps(link_pack(spec), separators=(",", ":"), ensure_ascii=False)
+    data = deflate_text(text)
+    if template:
+        for name, known in link_templates().items():
+            if name != template and not name.startswith(f"{template}_"):
+                continue
+            stream, _ = _primed(known["text"])
+            rest = stream.compress(text.encode("utf-8")) + stream.flush(zlib.Z_FINISH)
+            tail = base64.urlsafe_b64encode(rest).decode("ascii").rstrip("=")
+            short = f"{name}.{known['i']}.{tail}"
+            if len(short) < len(data):
+                data = short
+    return link_base(spec, base), data
 
 
 def decode_link(link: str) -> dict[str, Any]:
     """The spec inside a link, with the map's GeoJSON left in its packed form."""
     text = link.split("#", 1)[1]
+    name, dot, rest = text.partition(".")
+    if dot:
+        known = link_templates().get(name)
+        ident, _, rest = rest.partition(".")
+        if known is None or known["i"] != ident:
+            raise ValueError("this link was made for another version of the template")
+        packed = known["prefix"] + base64.urlsafe_b64decode(
+            rest + "=" * (-len(rest) % 4)
+        )
+        out = zlib.decompress(packed, -15).decode("utf-8")
+        return json.loads(out[len(known["text"]) :])
     packed = base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
     return json.loads(zlib.decompress(packed, -15))
 
@@ -498,7 +719,12 @@ def decode_link(link: str) -> dict[str, Any]:
 def build_viewer(output: Path, with_map: bool, viz: Path = ASSETS) -> Path:
     """Write the hosted page that draws a dashboard from its link (for GitHub Pages)."""
     name = "crc-viz" if with_map else "crc-viz-charts"
-    boot = VIEWER_BOOT.replace("BOOT_SOURCE", json.dumps(BOOT).replace("</", "<\\/"))
+    boot = VIEWER_BOOT.replace(
+        "TEMPLATES_SOURCE",
+        json.dumps(viewer_templates(with_map), separators=(",", ":")).replace(
+            "</", "<\\/"
+        ),
+    ).replace("BOOT_SOURCE", json.dumps(BOOT).replace("</", "<\\/"))
     # BOOT reads the global SPEC, which the loader sets once the link is decoded.
     page = PAGE.replace("const SPEC = {spec};\n", "").format(
         title="CRC dashboard",
