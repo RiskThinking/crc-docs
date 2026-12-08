@@ -67,10 +67,16 @@ a [trial](https://velo.riskthinking.ai/cdt-express) provides access).
 when the conversation already has results for this place: rerun and answer from the
 new files. Never link to earlier files or use a link instead of the chart.
 
-### Route 2: send `reply.md`
+### Route 2: send `reply_final.md`
 
-The pipeline writes `pipeline_output/farm/reply.md` with all four sections, "How
-sure are we" and "Next step". Send its text unchanged, with three edits:
+Even if this conversation already has results for these places, run the pipeline
+again and send the new `reply_final.md`: a rerun reuses the cached downloads and takes
+seconds. Never answer from earlier output, from memory or from files of an earlier
+run. The file ends with a line starting `Run `: keep it, because it shows the answer
+is from this run.
+
+The pipeline writes `pipeline_output/farm/reply_final.md` with all four sections, the live link already in place, "How
+sure are we" and "Next step". `cat` it and send its text unchanged, with three edits:
 
 1. **Charts:** replace each of the two `[[CHART path="..." alt="..."]]` lines with
    its image, in the same order, static and full chat width (not a thumbnail, file
@@ -87,16 +93,31 @@ sure are we" and "Next step". Send its text unchanged, with three edits:
    pipeline again (the downloads are cached) and send the new `reply_final.md`; only if
    that fails, draw the first chart with matplotlib (rain in a 1-in-10 dry year in mm for each period, value printed on each bar, blue)
    and show it the same way.
-2. **Files:** the list under Dashboard and files is final. The live link line is the
-   only link; file names are plain text. Never retype or shorten the link (also in
-   `live_dashboard_link.txt`) and never attach `live_dashboard.html`. The pipeline
+2. **Link and files:** the live link is already the first bullet under Dashboard and
+   files. Keep that line exactly as printed, never retyped, shortened or reworded
+   (a long link is normal when the short-link service cannot be reached: paste it whole, never move it to a file, never say it is too long to include) and add no other link; the
+   rest of the list is final and file names are plain text. Never attach
+   `live_dashboard.html`. The pipeline
    copies the files to the downloads folder (`/mnt/data` in ChatGPT,
    `/mnt/user-data/outputs` in Claude): attach exactly those as download cards after
-   your closing lines. If an earlier run in this conversation used the same
-   `farm-` names, rename the files (for example `valladolid-rerun-`) in the folder
-   and the list. Never claim a file was provided if it was not.
+   your closing lines. A rerun gets new file names from the pipeline: never rename files or retype the list. Never claim a file was provided if it was not.
 3. **Your words:** optionally up to two sentences after the interpretation bullets
    about the person's situation. Never change a number or the section order.
+
+**The link is its own last step.** The pipeline's last printed line is the
+`- [Open the live dashboard](…)` line. Before sending, make sure the first bullet
+under Dashboard and files is exactly that line: same text, complete, never
+retyped, shortened or replaced by a description of the dashboard. If your answer's
+line differs, copy the printed one over it.
+
+**The short link sends data out, so it needs the person's say-so when the host objects.**
+The delivery step posts the dashboard's data (site names, locations, hazard values) to
+Riskthinking's own link service, `data.riskthinking.ai`, to get a short URL. If your
+host blocks or reviews that call, do not drop the link and do not skip the step
+silently: ask the person "To make a short link I need to send this dashboard's data to
+CRC's link service. Allow it?". If they agree, rerun the pipeline. If they
+decline, rerun the same command with `CRC_DOCS_NO_SHORTEN=1` set and paste the full
+link it prints, whole, as the first bullet.
 
 If the run printed `No live dashboard built`, drop the link line, say so and give
 the table and chart; never write a link of your own.

@@ -865,3 +865,105 @@ def test_farm_measures_csv_has_one_row_per_measure() -> None:
     rows = list(csv.reader(io.StringIO(deliver_dashboard.farm_measures_csv(summary))))
     assert rows[0] == ["measure", "unit", "2021-2040", "2066-2085", "change_percent"]
     assert rows[1] == ["Typical year's rain", "mm", "400.0", "350.0", "-12.5"]
+
+
+def test_reply_keeps_the_long_link_out_of_the_file(tmp_path) -> None:
+    from tools import build_reply
+
+    link = "https://x/#" + "a" * 5000
+    listing = [f"- [Open the live dashboard]({link})", "- chart.png: the chart"]
+    text = build_reply.reply_md(
+        _reply_spec(), listing, None, link_file=tmp_path / "live_link_line.md"
+    )
+    assert max(len(line) for line in text.splitlines()) < 600
+    assert '[[LIVE LINK file="' in text and "- chart.png: the chart" in text
+    assert link not in text
+
+
+def test_thin_values_keeps_the_distribution() -> None:
+    from tools import build_dashboard_page as page
+
+    values = [float(i) for i in range(1000)]
+    thin = page.thin_values(values, 101)
+    assert len(thin) == 101 and thin[0] == 0 and thin[-1] == 999
+    assert thin == sorted(thin)
+    assert page.thin_values([1.0, 2.0], 101) == [1.0, 2.0]
+
+
+def _mapped_spec(count: int) -> dict:
+    features = [
+        {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [-80.0 + i / 100, 26.0]},
+            "properties": {"title": f"Shop {i}", "damage": float(i)},
+        }
+        for i in range(count)
+    ]
+    return {
+        "title": "T",
+        "answer": "A",
+        "tiles": [],
+        "controls": [],
+        "panels": [],
+        "map": {
+            "title": "Map",
+            "caption": "Follows the switches.",
+            "geojson": {"type": "FeatureCollection", "features": features},
+            "layers": [],
+            "states": {"": {"visKey": "damage", "title": "Damage"}},
+        },
+    }
+
+
+def test_link_cuts_a_big_map_to_the_most_exposed_locations() -> None:
+    from tools import build_dashboard_page as page
+
+    spec = _mapped_spec(250)
+    geojson, total = page.link_locations(spec)
+    assert total == 250 and len(geojson["features"]) == page.LINK_MAP_LIMIT
+    kept = {f["properties"]["title"] for f in geojson["features"]}
+    assert "Shop 249" in kept and "Shop 0" not in kept
+    assert (
+        len(spec["map"]["geojson"]["features"]) == 250
+    )  # the spec itself is untouched
+
+    decoded = page.decode_link(page.encode_link(spec))
+    assert len(decoded["geo"]["r"]) == page.LINK_MAP_LIMIT
+    assert (
+        "Showing the 100 most exposed of 250 locations"
+        in decoded["spec"]["map"]["caption"]
+    )
+
+
+def test_link_keeps_a_small_map_whole() -> None:
+    from tools import build_dashboard_page as page
+
+    decoded = page.decode_link(page.encode_link(_mapped_spec(30)))
+    assert len(decoded["geo"]["r"]) == 30
+    assert "Showing the" not in decoded["spec"]["map"]["caption"]
+
+
+def test_deliver_writes_a_final_reply_with_the_link(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("CRC_DOCS_NO_SHORTEN", "1")
+    import json
+    import shutil
+
+    from tools import deliver_dashboard
+
+    src = next((p for p in Path("pipeline_output").glob("how_hot/summary.json")), None)
+    if src is None:
+        pytest.skip("needs a how_hot run in pipeline_output")
+    shutil.copy(src, tmp_path / "summary.json")
+    json.loads((tmp_path / "summary.json").read_text(encoding="utf-8"))
+    link = deliver_dashboard.deliver("how_hot", tmp_path, local=True)
+    final = (tmp_path / "reply_final.md").read_text(encoding="utf-8")
+    assert link and f"- [Open the live dashboard]({link})" in final
+    assert "[[LIVE LINK" not in final
+
+
+def test_reply_ends_with_the_run_stamp() -> None:
+    from tools import build_reply
+
+    text = build_reply.reply_md(_reply_spec(), ["- x"], None, stamp="Run now")
+    assert text.rstrip().endswith("_Run now_")
+    assert "_Run" not in build_reply.reply_md(_reply_spec(), ["- x"], None)

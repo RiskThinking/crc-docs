@@ -27,6 +27,7 @@ NEXT_STEP = (
     "[CDT Express trial](https://velo.riskthinking.ai/cdt-express)."
 )
 CHART_KINDS = ("curve", "bar")
+LINK_BULLET = "- [Open the live dashboard]("
 
 
 def default_key(spec: dict[str, Any], panel: dict[str, Any]) -> str:
@@ -645,10 +646,15 @@ def reply_md(
     skill: str | None = None,
     summary: dict[str, Any] | None = None,
     chart2: Path | None = None,
+    link_file: Path | None = None,
+    stamp: str | None = None,
 ) -> str:
     """The reply: interpretation, table, chart, dashboard and files, then two closing lines.
 
     ``listing`` is the ready-made Dashboard and files bullet list from the delivery step.
+    A live link can be thousands of characters, and chats cut or skip a very long line in
+    a file they print, so with ``link_file`` the link bullet is a short ``[[LIVE LINK ...]]``
+    line that points at a one-line file holding it.
     """
     intro = spec.get("intro") or {"headline": spec["answer"], "bullets": []}
     parts = ["## Interpretation", "", f"**{intro['headline']}**", ""]
@@ -672,9 +678,14 @@ def reply_md(
             ),
             "",
         ]
-    parts += ["## Dashboard and files", "", *listing, ""]
+    bullets = list(listing)
+    if link_file is not None and bullets and bullets[0].startswith(LINK_BULLET):
+        bullets[0] = f'[[LIVE LINK file="{link_file}"]]'
+    parts += ["## Dashboard and files", "", *bullets, ""]
     sure = " ".join(spec.get("caveats", [])[:2])
     if sure:
         parts += [f"**How sure are we:** {sure}", ""]
     parts += [NEXT_STEP, ""]
+    if stamp:
+        parts += [f"_{stamp}_", ""]
     return "\n".join(parts)
