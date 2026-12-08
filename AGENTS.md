@@ -28,9 +28,9 @@ CI also packages every skill as an uploadable zip (`tools/package_skills.py`).
 **Always open the matching `SKILL.md` before answering, even when the request
 only names this repository and a route ("use CRC Open").** The company and
 sites skills, like the other three, end with a **Dashboard and files** block:
-the full `Live dashboard:` link, the dashboard HTML file and the data files. Every
-pipeline prints them under `Live dashboard:`, `Dashboard:` and `Data:` with a
-ready-made list; pass them on as the link and files, never from memory.
+the full live link, the dashboard HTML file and the data files. Every
+pipeline writes them into `reply_final.md` (the whole answer) with a
+ready-made list; send that file, never write from memory.
 CDT-only results (no pipeline run) have no dashboard; company and sites still
 give a live map link there.
 
@@ -44,12 +44,14 @@ give a live map link there.
   (the company and sites pipelines also write `locations.geojson` / `sites.geojson` for the crc-viz map). Every question pipeline ends by printing the live dashboard link.
   Other files in `pipelines/` back the source notebooks.
 - `tools/build_reply.py`: writes `reply.md` (interpretation, table, chart, dashboard and
-  files) and `chart.png` from the dashboard spec; a skill sends `reply.md` unchanged.
+  files) and `chart.png` from the dashboard spec; a skill sends `reply_final.md` (`reply.md` with the live link filled in) unchanged.
 - `tools/dashboard_specs.py`, `tools/build_dashboard_page.py`, `tools/deliver_dashboard.py`:
   a skill's dashboard as a JSON spec, the page builder (also the live link and the
   hosted viewers in `docs/dashboard/`), and the delivery step each pipeline calls.
   Rebuild the viewers after `npm run build`:
-  `uv run python tools/build_viewers.py`.
+  `uv run python tools/build_viewers.py`. `tools/link_templates.json` (from
+  `tools/build_link_templates.py`) holds the reference specs that keep the charts-only
+  live links short; rebuild both after changing a dashboard's wording.
 - `tools/build_map_page.py`: turns `locations.geojson` into one self-contained HTML file on the
   crc-viz hazard map (bundle built from the npm package in `tools/crc-viz-bundle`; see its docstring).
 - `tests/`: offline checks, plus live runs behind `CRC_DOCS_LIVE=1`. Pull requests

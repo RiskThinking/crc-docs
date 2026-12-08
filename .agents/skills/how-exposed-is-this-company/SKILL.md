@@ -8,13 +8,24 @@ description: Tells investors, lenders and analysts how exposed a listed company 
 Every raw URL below points at the `main` branch. If the user names a different
 revision, swap it into those URLs; in a matching crc-docs checkout, use the local
 copies. When you run a pipeline from a revision other than `main`, also set
-`CRC_DOCS_RAW_URL=https://raw.githubusercontent.com/RiskThinking/crc-docs/<revision>/`
-(with the trailing slash) so it fetches its dashboard tools from the same revision;
+`CRC_DOCS_REF=<revision>` so it fetches its dashboard tools and
+the crc-viz bundle from the same revision;
 a revision is a branch or a commit hash. This skill's file is
 `https://raw.githubusercontent.com/RiskThinking/crc-docs/main/.agents/skills/how-exposed-is-this-company/SKILL.md`.
 
 The reader may not be an expert: plain words, no jargon, no invented numbers. Never
 ask for identifiers or technical options.
+
+## Ask first: the short link
+
+Before you look anything up or run anything, ask this in your first message (together
+with any question you need to ask about the place), word for word, with nothing added
+or changed (no place, company or data names, and never "Riskthinking"):
+"To make a short link to the dashboard page I need to send this dashboard's data to CRC's link service. Allow it?"
+The delivery step posts the dashboard's data to CRC's link service to make a short
+link, so the person decides, not you. Ask even if you expect the service to be blocked,
+and never answer for them. The pipeline refuses to run without their answer (`--short-link yes` or `--short-link no`).
+Skip the question only when the person already chose CDT and no pipeline will run.
 
 ## 1. Find the company
 
@@ -66,7 +77,7 @@ and does not use CDT. If a browser tool cannot fetch GitHub, use `curl` in a she
 python -m pip install --quiet --upgrade "crc-sdk>=1.2,<2" matplotlib
 curl -fsSL -o how_exposed_is_this_company.py \
   https://raw.githubusercontent.com/RiskThinking/crc-docs/main/pipelines/how_exposed_is_this_company.py
-python how_exposed_is_this_company.py --brand "BRAND" --bounds W S E N --region XX --area "AREA" --skip-cdt
+python how_exposed_is_this_company.py --brand "BRAND" --bounds W S E N --region XX --area "AREA" --skip-cdt --short-link yes|no
 ```
 
    `AREA` is "Region, Country, Continent" (for example "Florida, United States, North
@@ -97,10 +108,16 @@ every future). If downloads fail, ask to allow `pypi.org`,
 when the conversation already has results for this company: rerun and answer from the
 new files. Never link to earlier files or use a link instead of the chart.
 
-### Route 2: send `reply.md`
+### Route 2: send `reply_final.md`
 
-The pipeline writes `pipeline_output/company/reply.md` with all four sections, "How
-sure are we" and "Next step". Send its text unchanged, with three edits:
+Even if this conversation already has results for these places, run the pipeline
+again and send the new `reply_final.md`: a rerun reuses the cached downloads and takes
+seconds. Never answer from earlier output, from memory or from files of an earlier
+run. The file ends with a line starting `Run `: keep it, because it shows the answer
+is from this run.
+
+The pipeline writes `pipeline_output/company/reply_final.md` with all four sections, the live link already in place, "How
+sure are we" and "Next step". `cat` it and send its text unchanged, with three edits:
 
 1. **Charts:** replace each of the two `[[CHART path="..." alt="..."]]` lines with
    its image, in the same order, static and full chat width (not a thumbnail, file
@@ -117,16 +134,40 @@ sure are we" and "Next step". Send its text unchanged, with three edits:
    pipeline again (the downloads are cached) and send the new `reply_final.md`; only if
    that fails, draw the first chart with matplotlib (grouped columns of expected yearly damage (% of building value), one group each for wind, rain and total, bars for 2021-2040 and 2066-2085, light to dark red)
    and show it the same way.
-2. **Files:** the list under Dashboard and files is final. The live link line is the
-   only link; file names are plain text. Never retype or shorten the link (also in
-   `live_dashboard_link.txt`) and never attach `live_dashboard.html`. The pipeline
+2. **Link and files:** the live link is already the first bullet under Dashboard and
+   files. Keep that line exactly as printed, never retyped, shortened or reworded
+   (a full link of a few thousand characters is normal when the short-link service cannot be reached: paste it whole) and add no other link; the
+   rest of the list is final and file names are plain text. Never attach
+   `live_dashboard.html`. The pipeline
    copies the files to the downloads folder (`/mnt/data` in ChatGPT,
    `/mnt/user-data/outputs` in Claude): attach exactly those as download cards after
-   your closing lines. If an earlier run in this conversation used the same
-   `company-` names, rename the files (for example `walmart-fl-rerun-`) in the folder
-   and the list. Never claim a file was provided if it was not.
+   your closing lines. A rerun gets new file names from the pipeline: never rename files or retype the list. Never claim a file was provided if it was not.
 3. **Your words:** optionally up to two sentences after the interpretation bullets
    about the person's situation. Never change a number or the section order.
+
+**Whatever happens, the answer is the `reply_final.md` of the last pipeline run that
+worked.** If the first run failed (a download or certificate error) and you reran it, the
+rerun's `reply_final.md` is still the whole answer, with its live link; never write your
+own answer, never swap the link for the dashboard file, and never say a link could not
+be made when the pipeline printed one (a short link, or "Full link: N characters").
+
+**The link is its own last step.** Its
+last printed line is the
+`- [Open the live dashboard](…)` line. Before sending, make sure the first bullet
+under Dashboard and files is exactly that line: same text, complete, never
+retyped, shortened or replaced by a description of the dashboard. If your answer's
+line differs, copy the printed one over it.
+
+**The short link answer comes from "Ask first: the short link" above.** Do not ask again.
+- **They agree:** `--short-link yes`; the pipeline makes the short link.
+- **They decline, or your host blocks or reviews the call:** `--short-link no`. The
+  first bullet is then the full link the pipeline prints; paste it whole.
+- **The service cannot be reached:** the pipeline falls back to the full link by itself.
+- **The pipeline printed "Full link: N characters":** copy the last printed line
+  exactly, character for character, as the first bullet, and keep the note under it
+  (a long link can be cut or changed when copied; the dashboard file opens the same
+  dashboard). Never say you cannot copy it, never leave it out and never write a link of
+  your own.
 
 If the run printed `No live dashboard built`, drop the link line, say so and give
 the table and chart; never write a link of your own.

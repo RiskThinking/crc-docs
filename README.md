@@ -59,10 +59,14 @@ you can open and share: a headline and bullets, a table that follows the switche
 (return period, hazard, view), and interactive charts. The company and sites
 dashboards add a map. You get it two ways:
 
-- **A live link.** The whole dashboard is packed into the link's `#` part, so
-  nothing is uploaded; the link opens the hosted viewer in
+- **A live link.** The dashboard is packed into the link's `#` part, so nothing is
+  uploaded. To keep links short enough to paste, a link thins long distributions and
+  shows the 100 most exposed locations on its map (the page says so); the HTML file
+  below has every location. The link opens the hosted viewer in
   [docs/dashboard](docs/dashboard/) on GitHub Pages
-  (`riskthinking.github.io/crc-docs/dashboard/`).
+  (`riskthinking.github.io/crc-docs/dashboard/`). The skill asks before it makes a
+  short link, which sends the dashboard's data to CRC's link service; without one, the full link is pasted with a note that a long link may be cut when
+  copied (the dashboard file opens the same dashboard).
 - **One HTML file.** The same dashboard as a single self-contained file that
   opens in Chrome, Safari or Firefox (the map also needs internet for the basemap).
 

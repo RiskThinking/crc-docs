@@ -865,3 +865,432 @@ def test_farm_measures_csv_has_one_row_per_measure() -> None:
     rows = list(csv.reader(io.StringIO(deliver_dashboard.farm_measures_csv(summary))))
     assert rows[0] == ["measure", "unit", "2021-2040", "2066-2085", "change_percent"]
     assert rows[1] == ["Typical year's rain", "mm", "400.0", "350.0", "-12.5"]
+
+
+def test_reply_keeps_the_long_link_out_of_the_file(tmp_path) -> None:
+    from tools import build_reply
+
+    link = "https://x/#" + "a" * 5000
+    listing = [f"- [Open the live dashboard]({link})", "- chart.png: the chart"]
+    text = build_reply.reply_md(
+        _reply_spec(), listing, None, link_file=tmp_path / "live_link_line.md"
+    )
+    assert max(len(line) for line in text.splitlines()) < 600
+    assert '[[LIVE LINK file="' in text and "- chart.png: the chart" in text
+    assert link not in text
+
+
+def test_thin_values_keeps_the_distribution() -> None:
+    from tools import build_dashboard_page as page
+
+    values = [float(i) for i in range(1000)]
+    thin = page.thin_values(values, 101)
+    assert len(thin) == 101 and thin[0] == 0 and thin[-1] == 999
+    assert thin == sorted(thin)
+    assert page.thin_values([1.0, 2.0], 101) == [1.0, 2.0]
+
+
+def _mapped_spec(count: int) -> dict:
+    features = [
+        {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [-80.0 + i / 100, 26.0]},
+            "properties": {"title": f"Shop {i}", "damage": float(i)},
+        }
+        for i in range(count)
+    ]
+    return {
+        "title": "T",
+        "answer": "A",
+        "tiles": [],
+        "controls": [],
+        "panels": [],
+        "map": {
+            "title": "Map",
+            "caption": "Follows the switches.",
+            "geojson": {"type": "FeatureCollection", "features": features},
+            "layers": [],
+            "states": {"": {"visKey": "damage", "title": "Damage"}},
+        },
+    }
+
+
+def test_link_cuts_a_big_map_to_the_most_exposed_locations() -> None:
+    from tools import build_dashboard_page as page
+
+    spec = _mapped_spec(250)
+    geojson, total = page.link_locations(spec)
+    assert total == 250 and len(geojson["features"]) == page.LINK_MAP_LIMIT
+    kept = {f["properties"]["title"] for f in geojson["features"]}
+    assert "Shop 249" in kept and "Shop 0" not in kept
+    assert (
+        len(spec["map"]["geojson"]["features"]) == 250
+    )  # the spec itself is untouched
+
+    decoded = page.decode_link(page.encode_link(spec))
+    assert len(decoded["geo"]["r"]) == page.LINK_MAP_LIMIT
+    assert (
+        "Showing the 100 most exposed of 250 locations"
+        in decoded["spec"]["map"]["caption"]
+    )
+
+
+def test_link_keeps_a_small_map_whole() -> None:
+    from tools import build_dashboard_page as page
+
+    decoded = page.decode_link(page.encode_link(_mapped_spec(30)))
+    assert len(decoded["geo"]["r"]) == 30
+    assert "Showing the" not in decoded["spec"]["map"]["caption"]
+
+
+def test_deliver_writes_a_final_reply_with_the_link(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("CRC_DOCS_NO_SHORTEN", "1")
+    import json
+    import shutil
+
+    from tools import deliver_dashboard
+
+    src = next((p for p in Path("pipeline_output").glob("how_hot/summary.json")), None)
+    if src is None:
+        pytest.skip("needs a how_hot run in pipeline_output")
+    shutil.copy(src, tmp_path / "summary.json")
+    json.loads((tmp_path / "summary.json").read_text(encoding="utf-8"))
+    link = deliver_dashboard.deliver("how_hot", tmp_path, local=True)
+    final = (tmp_path / "reply_final.md").read_text(encoding="utf-8")
+    assert link and f"- [Open the live dashboard]({link})" in final
+    assert "[[LIVE LINK" not in final
+
+
+def test_reply_ends_with_the_run_stamp() -> None:
+    from tools import build_reply
+
+    text = build_reply.reply_md(_reply_spec(), ["- x"], None, stamp="Run now")
+    assert text.rstrip().endswith("_Run now_")
+    assert "_Run" not in build_reply.reply_md(_reply_spec(), ["- x"], None)
+
+
+def test_a_standalone_run_takes_its_dashboard_tools_from_the_chosen_revision(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A pipeline run from a branch or commit must not mix in helpers from main."""
+    import importlib
+    import importlib.util
+    import io
+    import shutil
+    import sys
+    import urllib.request
+
+    root = Path(__file__).resolve().parents[1]
+    pinned = "https://raw.githubusercontent.com/RiskThinking/crc-docs/abc1234/"
+    monkeypatch.setenv("CRC_DOCS_REF", "abc1234")
+    seen: list[str] = []
+
+    def fetch(url, timeout=None):
+        seen.append(url)
+        return io.BytesIO((root / url.removeprefix(pinned)).read_bytes())
+
+    monkeypatch.setattr(urllib.request, "urlopen", fetch)
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    saved = {
+        n: m for n, m in sys.modules.items() if n == "tools" or n.startswith("tools.")
+    }
+    (tmp_path / "pipelines").mkdir()
+    copy = tmp_path / "pipelines" / "which_sites_are_most_at_risk.py"
+    shutil.copy(root / "pipelines" / copy.name, copy)  # no tools/ beside it
+    spec = importlib.util.spec_from_file_location("standalone_sites", copy)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    for name in saved:
+        del sys.modules[name]
+    try:
+        module.deliver_dashboard(
+            "sites", tmp_path / "out", False
+        )  # fails later: no results
+        wanted = [pinned + name for name in module.DASHBOARD_TOOL_FILES]
+        assert seen == wanted, seen
+        fetched = sys.modules["tools.deliver_dashboard"]
+        assert fetched.BUNDLE_URL == pinned + "assets/crc-viz"
+        assert str(tmp_path) in fetched.__file__
+    finally:
+        for name in [n for n in sys.modules if n == "tools" or n.startswith("tools.")]:
+            del sys.modules[name]
+        sys.modules.update(saved)
+
+
+def test_chart_labels_put_the_city_first_and_drop_the_shared_name() -> None:
+    from tools import build_reply
+
+    names = ["Apple Roseville", "Apple Fashion Fair", "Apple Irvine Spectrum Center"]
+    cities = ["Roseville", "Fresno", "Irvine"]
+    labels, shared = build_reply.chart_labels(names, cities)
+    assert shared == "Apple"
+    assert labels == ["Roseville", "Fresno — Fashion Fair", "Irvine Spectrum Center"]
+    # no city column: the name is kept, minus the shared first word
+    labels, shared = build_reply.chart_labels(names, ["", "", ""])
+    assert (labels[0], shared) == ("Roseville", "Apple")
+
+
+def test_chart_labels_read_a_city_suffix_and_number_repeats() -> None:
+    from tools import build_reply
+
+    labels, shared = build_reply.chart_labels(
+        ["Walmart Garden Center — Yreka", "Target — Yreka", "Costco — Yreka"],
+        ["", "", ""],
+    )
+    assert shared == ""
+    assert labels[0] == "Yreka — Walmart Garden Center"
+    labels, _ = build_reply.chart_labels(
+        ["Shop", "Shop", "Cafe"], ["Chico", "Chico", "Chico"]
+    )
+    assert labels == ["Chico — Shop #1", "Chico — Shop #2", "Chico — Cafe"]
+
+
+def test_run_stamp_names_the_commit_as_well_as_the_branch(monkeypatch) -> None:
+    from tools import deliver_dashboard
+
+    assert deliver_dashboard.revision_hash("abc1234def") == "abc1234"
+    monkeypatch.setenv("CRC_DOCS_REF", "some-branch")
+    monkeypatch.setattr(deliver_dashboard, "revision_hash", lambda ref: "abc1234")
+    assert deliver_dashboard.run_stamp().endswith("crc-docs some-branch @ abc1234")
+    monkeypatch.setattr(deliver_dashboard, "revision_hash", lambda ref: "")
+    assert deliver_dashboard.run_stamp().endswith("crc-docs some-branch")
+
+
+def test_a_full_link_over_the_limit_is_left_out(tmp_path, monkeypatch, capsys) -> None:
+    import shutil
+
+    from tools import deliver_dashboard
+
+    monkeypatch.setenv("CRC_DOCS_NO_SHORTEN", "1")
+    src = next((p for p in Path("pipeline_output").glob("how_hot/summary.json")), None)
+    if src is None:
+        pytest.skip("needs a how_hot run in pipeline_output")
+    shutil.copy(src, tmp_path / "summary.json")
+    link = deliver_dashboard.deliver("how_hot", tmp_path, local=True)
+    final = (tmp_path / "reply_final.md").read_text(encoding="utf-8")
+    assert f"- [Open the live dashboard]({link})" in final
+    assert "Full link:" in capsys.readouterr().out
+    # a long link always stays in the answer, with a note that it may be cut when copied
+    assert "may be cut or contain errors" in final
+    assert "use the dashboard file below" in final
+
+
+# ------------------------------------------------------------------ link templates
+def _template_run(name: str = "how_hot_station") -> dict:
+    import copy
+
+    from tools import build_dashboard_page as page
+
+    templates = page.link_templates()
+    if name not in templates:
+        pytest.skip("tools/link_templates.json has no such template")
+    return copy.deepcopy(templates[name]["s"])
+
+
+def _other_place(spec: dict) -> dict:
+    spec["subtitle"] = "Kyoto, Japan"
+    spec["answer"] = spec["answer"].replace("Phoenix", "Kyoto, Japan")
+    return spec
+
+
+def test_a_template_link_is_shorter_and_decodes_to_the_same_spec() -> None:
+    from tools import build_dashboard_page as page
+
+    spec = _other_place(_template_run())
+    plain = page.encode_link(spec)
+    link = page.encode_link(spec, template="how_hot")
+    assert len(link) < len(plain) / 2
+    assert page.decode_link(link)["spec"] == page.thin_series(spec)
+    # a skill without templates keeps the old format
+    assert page.encode_link(spec, template="nothing") == plain
+    assert page.decode_link(plain)["spec"] == page.thin_series(spec)
+
+
+def test_a_link_for_another_template_version_is_refused() -> None:
+    from tools import build_dashboard_page as page
+
+    link = page.encode_link(_template_run(), template="how_hot")
+    page_url, data = link.split("#", 1)
+    name, ident, rest = data.split(".", 2)
+    with pytest.raises(ValueError, match="another version"):
+        page.decode_link(f"{page_url}#{name}.{'0' * 8}.{rest}")
+    with pytest.raises(ValueError, match="another version"):
+        page.decode_link(f"{page_url}#gone.{ident}.{rest}")
+
+
+def test_the_hosted_page_reads_a_template_link_the_way_python_does(tmp_path) -> None:
+    import json
+    import shutil
+    import subprocess
+
+    from tools import build_dashboard_page as page
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("needs node")
+    spec = _other_place(_template_run())
+    link = page.encode_link(spec, template="how_hot")
+    boot = page.VIEWER_BOOT.replace(
+        "TEMPLATES_SOURCE", json.dumps(page.viewer_templates())
+    ).replace("BOOT_SOURCE", '""')
+    script = (
+        "const hash = process.argv[1];"
+        "globalThis.location = { hash };"
+        "globalThis.window = {};"
+        "const el = () => ({ style: {}, prepend() {}, appendChild() {} });"
+        "globalThis.document = { getElementById: el, createElement: el,"
+        " querySelector: el, body: el(), title: '' };"
+        f"{boot}\n"
+        "setTimeout(() => console.log(JSON.stringify(window.SPEC ?? null)), 500);"
+    )
+    done = subprocess.run(
+        [node, "-e", script, "#" + link.split("#", 1)[1]],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert json.loads(done.stdout) == page.thin_series(spec)
+
+
+def test_each_hosted_page_carries_the_templates_of_its_own_dashboards(tmp_path) -> None:
+    from tools import build_dashboard_page as page
+
+    templates = page.link_templates()
+    if not templates or not (page.ASSETS / "crc-viz-charts.js").is_file():
+        pytest.skip("needs templates and the crc-viz bundle")
+    # the id as the page writes it, so eight hex characters inside base64 cannot match
+    mapped = {n: f'"i":"{t["i"]}"' for n, t in templates.items() if t["s"].get("map")}
+    plain = {
+        n: f'"i":"{t["i"]}"' for n, t in templates.items() if not t["s"].get("map")
+    }
+    assert mapped and plain
+    charts = page.build_viewer(tmp_path / "charts", with_map=False).read_text("utf-8")
+    assert all(i in charts for i in plain.values())
+    assert not any(i in charts for i in mapped.values())
+    if (page.ASSETS / "crc-viz.js").is_file():
+        with_map = page.build_viewer(tmp_path / "map", with_map=True).read_text("utf-8")
+        assert all(i in with_map for i in mapped.values())
+        assert not any(i in with_map for i in plain.values())
+
+
+@pytest.mark.parametrize(
+    ("skill", "folder", "geo"),
+    [("sites", "sites", "sites.geojson"), ("company", "company", "locations.geojson")],
+)
+def test_a_map_link_continues_its_template_and_keeps_every_location(
+    skill: str, folder: str, geo: str
+) -> None:
+    import json
+
+    from tools import build_dashboard_page as page
+    from tools import dashboard_specs as specs
+
+    root = Path("pipeline_output") / folder
+    if not (root / "summary.json").is_file() or skill not in page.link_templates():
+        pytest.skip(f"needs a {skill} run in pipeline_output")
+    summary = json.loads((root / "summary.json").read_text(encoding="utf-8"))
+    geojson = json.loads((root / geo).read_text(encoding="utf-8"))
+    spec = getattr(specs, skill)(summary, geojson)
+    plain, link = page.encode_link(spec), page.encode_link(spec, template=skill)
+    assert len(link) < len(plain) / 2
+    assert page.decode_link(link) == page.decode_link(plain)
+    assert page.decode_link(link)["geo"]["r"], "the locations travel in the link"
+
+
+def test_every_pipeline_fetches_the_link_templates() -> None:
+    root = Path(__file__).resolve().parents[1]
+    assert (root / "tools" / "link_templates.json").is_file()
+    for name in (
+        "how_hot_will_it_get",
+        "how_hard_will_it_rain",
+        "will_my_farm_get_drier",
+        "which_sites_are_most_at_risk",
+        "how_exposed_is_this_company",
+    ):
+        assert (
+            '"tools/link_templates.json"'
+            in (root / "pipelines" / f"{name}.py").read_text()
+        )
+
+
+def test_the_hosted_page_reads_a_map_template_link_and_rebuilds_its_locations() -> None:
+    import json
+    import shutil
+    import subprocess
+
+    from tools import build_dashboard_page as page
+    from tools import dashboard_specs as specs
+
+    node = shutil.which("node")
+    root = Path("pipeline_output/sites")
+    if node is None or not (root / "summary.json").is_file():
+        pytest.skip("needs node and a sites run in pipeline_output")
+    summary = json.loads((root / "summary.json").read_text(encoding="utf-8"))
+    geojson = json.loads((root / "sites.geojson").read_text(encoding="utf-8"))
+    spec = specs.sites(summary, geojson)
+    link = page.encode_link(spec, template="sites")
+    assert link.split("#", 1)[1].startswith("sites.")
+    boot = page.VIEWER_BOOT.replace(
+        "TEMPLATES_SOURCE", json.dumps(page.viewer_templates(True))
+    ).replace("BOOT_SOURCE", '""')
+    script = (
+        "globalThis.location = { hash: process.argv[1] }; globalThis.window = {};"
+        "const el = () => ({ style: {}, prepend() {}, appendChild() {} });"
+        "globalThis.document = { getElementById: el, createElement: el,"
+        " querySelector: el, body: el(), title: '' };"
+        f"{boot}\n"
+        "setTimeout(() => console.log(JSON.stringify(window.SPEC.map.geojson)), 500);"
+    )
+    done = subprocess.run(
+        [node, "-e", script, "#" + link.split("#", 1)[1]],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    shown = json.loads(done.stdout)["features"]
+    assert len(shown) == len(geojson["features"])
+    assert {f["properties"]["title"] for f in shown} == {
+        f["properties"]["title"] for f in geojson["features"]
+    }
+
+
+def test_every_pipeline_requires_the_short_link_answer():
+    import importlib
+
+    import pytest
+
+    for name in (
+        "how_hot_will_it_get",
+        "how_hard_will_it_rain",
+        "which_sites_are_most_at_risk",
+        "will_my_farm_get_drier",
+        "how_exposed_is_this_company",
+    ):
+        module = importlib.import_module(f"pipelines.{name}")
+        with pytest.raises(SystemExit) as stop:
+            module.main(["--output", "unused"])
+        assert stop.value.code == 2, name
+
+
+def test_the_short_link_posts_plain_data_not_the_template_form(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The link service stores plain packed data (it checks it unpacks to a dashboard)."""
+    import shutil
+
+    from tools import build_dashboard_page as page
+    from tools import deliver_dashboard
+
+    src = next((p for p in Path("pipeline_output").glob("how_hot/summary.json")), None)
+    if src is None:
+        pytest.skip("needs a how_hot run in pipeline_output")
+    shutil.copy(src, tmp_path / "summary.json")
+    seen: list[str] = []
+    monkeypatch.setattr(
+        deliver_dashboard, "short_link", lambda link: seen.append(link) or None
+    )
+    full = deliver_dashboard.deliver("how_hot", tmp_path, local=True, short=True)
+    assert len(seen) == 1 and full
+    data = seen[0].partition("#")[2]
+    assert data.count(".") == 0, "a template link has dots: name.id.data"
+    assert page.decode_link(seen[0])["spec"]

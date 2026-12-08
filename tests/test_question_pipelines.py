@@ -421,7 +421,7 @@ def test_how_hot_command_line(tmp_path, monkeypatch, capsys):
     output = tmp_path / "out"
     how_hot_will_it_get.main(
         ["--name", "Here", "--latitude", str(lat), "--longitude", str(lon)]
-        + ["--output", str(output), "--skip-cdt"]
+        + ["--output", str(output), "--skip-cdt", "--short-link", "no"]
     )
     summary, answer = read_outputs(output)
     assert summary["b_crc_open"]["available"]
@@ -440,7 +440,7 @@ def test_how_hard_command_line(tmp_path, monkeypatch):
     output = tmp_path / "out"
     how_hard_will_it_rain.main(
         ["--name", "Here", "--latitude", str(lat), "--longitude", str(lon)]
-        + ["--output", str(output), "--skip-era5", "--skip-cdt"]
+        + ["--output", str(output), "--skip-era5", "--skip-cdt", "--short-link", "no"]
     )
     summary, _ = read_outputs(output)
     assert summary["b_crc_open"]["available"]
@@ -458,7 +458,16 @@ def test_which_sites_command_line(tmp_path, monkeypatch):
     )
     output = tmp_path / "out"
     which_sites_are_most_at_risk.main(
-        ["--sites", str(sites), "--output", str(output), "--skip-era5", "--skip-cdt"]
+        [
+            "--sites",
+            str(sites),
+            "--output",
+            str(output),
+            "--skip-era5",
+            "--skip-cdt",
+            "--short-link",
+            "no",
+        ]
     )
     summary, _ = read_outputs(output)
     assert summary["b_crc_open"]["available"]
@@ -478,7 +487,7 @@ def test_will_my_farm_get_drier_command_line(tmp_path, monkeypatch):
     output = tmp_path / "out"
     will_my_farm_get_drier.main(
         ["--name", "Farm", "--latitude", str(lat), "--longitude", str(lon)]
-        + ["--output", str(output), "--skip-edo", "--skip-cdt"]
+        + ["--output", str(output), "--skip-edo", "--skip-cdt", "--short-link", "no"]
     )
     summary, _ = read_outputs(output)
     assert summary["b_crc_open"]["available"]
@@ -520,7 +529,7 @@ def test_how_exposed_command_line(tmp_path, monkeypatch):
     output = tmp_path / "out"
     summary = how_exposed_is_this_company.main(
         ["--bounds", "-82", "25", "-80", "29", "--output", str(output)]
-        + ["--skip-hurricanes", "--skip-cdt"]
+        + ["--skip-hurricanes", "--skip-cdt", "--short-link", "no"]
     )
     assert summary["b_crc_open"]["available"]
     rows = (output / "locations.csv").read_text().splitlines()

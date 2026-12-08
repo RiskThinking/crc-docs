@@ -399,11 +399,12 @@ DASHBOARD_TOOL_FILES = (
     "tools/build_dashboard_page.py",
     "tools/build_reply.py",
     "tools/deliver_dashboard.py",
+    "tools/link_templates.json",
     "assets/impact_risk_colours.json",
 )
 
 
-def deliver_dashboard(skill: str, output: Path) -> None:
+def deliver_dashboard(skill: str, output: Path, short_link: bool) -> None:
     """Print the live dashboard link, the page file and the downloads (see tools/deliver_dashboard.py).
 
     A script downloaded on its own has no ``tools/`` folder, so the tool is fetched from
@@ -422,7 +423,7 @@ def deliver_dashboard(skill: str, output: Path) -> None:
         sys.path.insert(0, str(root))
         from tools import deliver_dashboard
 
-        deliver_dashboard.deliver(skill, output, local=local)
+        deliver_dashboard.deliver(skill, output, local=local, short=short_link)
     except Exception as error:  # noqa: BLE001 - the answer and its files are still good without it
         print(f"No live dashboard built ({type(error).__name__}: {error}).")
 
@@ -480,6 +481,12 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
     parser.add_argument(
         "--skip-cdt", action="store_true", help="Do not call CDT even when a key is set"
     )
+    parser.add_argument(
+        "--short-link",
+        choices=("yes", "no"),
+        required=True,
+        help="yes only after the person allowed sending the dashboard's data to CRC's link service (the skill asks first); no keeps the full link",
+    )
     args = parser.parse_args(argv)
 
     sites = read_sites(args.sites)
@@ -536,7 +543,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
 
     print(answer)
     if crc_open["available"]:
-        deliver_dashboard("sites", args.output)
+        deliver_dashboard("sites", args.output, args.short_link == "yes")
     return summary
 
 
