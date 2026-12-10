@@ -51,13 +51,22 @@ jobs:
       - name: Install locked environment
         run: uv sync --locked
 
+      # Cache.reuse keeps the CRC Open release it first recorded, and directory
+      # listings it first read. Start a fresh cache when CRC Open publishes a
+      # new release and at least once a month.
+      - name: Key the cache on the current CRC Open release
+        id: cache-key
+        run: |
+          release=$(curl -fsSL --retry 3 https://data.riskthinking.ai/crc-open/_CURRENT.json | sha256sum | cut -c1-16)
+          echo "prefix=$(date -u +%Y-%m)-$release" >> "$GITHUB_OUTPUT"
+
       # Saved even when a test fails, so the next run does not fetch it again.
       - name: Restore downloaded data
         uses: actions/cache/restore@v5
         with:
           path: ${{ runner.temp }}/crc-cache
-          key: live-pipelines-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: live-pipelines-
+          key: live-pipelines-${{ steps.cache-key.outputs.prefix }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: live-pipelines-${{ steps.cache-key.outputs.prefix }}-
 
       - name: Run the pipelines (small CI configuration)
         env:
@@ -69,7 +78,7 @@ jobs:
         uses: actions/cache/save@v5
         with:
           path: ${{ runner.temp }}/crc-cache
-          key: live-pipelines-${{ github.run_id }}-${{ github.run_attempt }}
+          key: live-pipelines-${{ steps.cache-key.outputs.prefix }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   notebooks:
     name: Notebooks (shard ${{ matrix.shard }}/4)
@@ -95,6 +104,15 @@ jobs:
       - name: Install Chrome for static chart previews
         run: uv run plotly_get_chrome -y
 
+      # Cache.reuse keeps the CRC Open release it first recorded, and directory
+      # listings it first read. Start a fresh cache when CRC Open publishes a
+      # new release and at least once a month.
+      - name: Key the cache on the current CRC Open release
+        id: cache-key
+        run: |
+          release=$(curl -fsSL --retry 3 https://data.riskthinking.ai/crc-open/_CURRENT.json | sha256sum | cut -c1-16)
+          echo "prefix=$(date -u +%Y-%m)-$release" >> "$GITHUB_OUTPUT"
+
       - name: Restore downloaded data
         uses: actions/cache/restore@v5
         with:
@@ -102,8 +120,8 @@ jobs:
             notebooks/data
             pipeline_output/*/cache
             ${{ runner.temp }}/crc-cache
-          key: live-notebooks-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: live-notebooks-${{ matrix.shard }}-
+          key: live-notebooks-${{ matrix.shard }}-${{ steps.cache-key.outputs.prefix }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: live-notebooks-${{ matrix.shard }}-${{ steps.cache-key.outputs.prefix }}-
 
       - name: Execute the notebooks (small CI configuration)
         env:
@@ -121,7 +139,7 @@ jobs:
             notebooks/data
             pipeline_output/*/cache
             ${{ runner.temp }}/crc-cache
-          key: live-notebooks-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: live-notebooks-${{ matrix.shard }}-${{ steps.cache-key.outputs.prefix }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Upload executed notebooks
         if: always()

@@ -7,6 +7,7 @@ Opt in with ``CRC_DOCS_LIVE=1``. Runs use the small CI configuration
 import base64
 import json
 import os
+import urllib.request
 from pathlib import Path
 
 import nbclient
@@ -23,6 +24,16 @@ NOTEBOOKS = sorted(
     if json.loads(path.read_text())["metadata"].get("crc_docs", {}).get("ci")
 )
 PLOTLY = "application/vnd.plotly.v1+json"
+
+
+def current_crc_open_release() -> str:
+    """The release ID that CRC Open's public pointer names right now."""
+    from pipelines.how_hot_will_it_get import CRC_OPEN
+
+    # The data host refuses urllib's default user agent.
+    request = urllib.request.Request(CRC_OPEN, headers={"User-Agent": "crc-docs"})
+    with urllib.request.urlopen(request, timeout=60) as response:
+        return json.load(response)["release"]["id"]
 
 
 @pytest.mark.parametrize("path", NOTEBOOKS, ids=str)
@@ -59,8 +70,14 @@ def test_how_hot_pipeline(tmp_path: Path) -> None:
         ["--output", str(tmp_path), "--station-years", "2005", "2024", "--skip-cdt"]
     )
     assert summary["a_station"]["available"]
-    shift = summary["b_crc_open"]["baseline_1_in_10_becomes_every_n_years"]
-    assert shift["2076-2085"] < shift["2021-2030"]
+    crc_open = summary["b_crc_open"]
+    # A reuse cache keeps the release it first recorded; the run must read the
+    # release that CRC Open publishes today.
+    assert crc_open["release"] == current_crc_open_release()
+    # Periods come from the release; compare the first and last ones it holds.
+    first, *_, last = crc_open["windows"]
+    shift = crc_open["baseline_1_in_10_becomes_every_n_years"]
+    assert shift[last] < shift[first]
     assert (tmp_path / "return_levels.csv").read_text().count("\n") > 10
 
 
