@@ -321,7 +321,10 @@ def headline(name: str, era5: dict[str, Any], crc_open: dict[str, Any]) -> str:
     return f"No heavy-rain data was found for {name}."
 
 
-RAW_URL = "https://raw.githubusercontent.com/RiskThinking/crc-docs/main/"
+# Set CRC_DOCS_REF (a branch, tag or commit) to test a pinned revision: the dashboard
+# helpers and the crc-viz bundle are then downloaded from that ref instead of main.
+CRC_DOCS_REF = os.environ.get("CRC_DOCS_REF") or "main"
+RAW_URL = f"https://raw.githubusercontent.com/RiskThinking/crc-docs/{CRC_DOCS_REF}/"
 DASHBOARD_TOOL_FILES = (
     "tools/build_map_page.py",
     "tools/dashboard_colours.py",
