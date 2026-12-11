@@ -6,7 +6,7 @@ description: Tells investors, lenders and analysts how exposed a listed company 
 # How exposed is this company?
 
 Every raw URL below points at the `main` branch: use it for this
-skill, the pipeline, the map builder and the chart helper. If the user names a
+skill, the pipeline, the dashboard tool and the chart helper. If the user names a
 different revision, swap it into those URLs; in a matching crc-docs checkout,
 use the local copies. This skill's file is
 `https://raw.githubusercontent.com/RiskThinking/crc-docs/main/.agents/skills/how-exposed-is-this-company/SKILL.md`.
@@ -51,28 +51,31 @@ Never ask for identifiers or technical options.
    - **No inline renderer, or it fails:** say so in the Chart section and keep
      the table. Add one **Open the chart** link when the host provides a verified
      PNG attachment from this run.
-4. **Map and files** (only when you have locations; see Map):
-   - the live map link, first bullet (see Map);
-   - `<name>-map.html: <short description>`, plain text;
-   - `<name>-locations.geojson: <short description>`, plain text.
+4. **Dashboard and files** (whenever you have locations; see Dashboard):
+   - the live dashboard link, first bullet (see Dashboard);
+   - `<name>-dashboard.html: <short description>`, plain text;
+   - `<name>-locations.geojson: <short description>`, plain text;
+   - `<name>-chart.png: <short description>`, plain text.
 
-   The live map is the only link in this block: no links or backticks on the file
-   names. Then attach both files as download cards, shown after your closing
-   lines (write nothing after them). Copy this run's files into the downloads
-   folder (`/mnt/data` in ChatGPT, `/mnt/user-data/outputs` in Claude; the
-   pipeline does this and prints `Download file:` lines) under fresh descriptive
-   names (e.g. `apple-fl-map.html`) and attach those, never an earlier copy or a
-   `chatgpt.com/library` URL. With no downloads folder, give plain-text paths
-   and rely on the live link. Never claim a file was provided if it was not.
+   The live dashboard is the only link in this block: no links or backticks on
+   the file names. Then attach the three files as download cards, shown after
+   your closing lines (write nothing after them). Copy this run's files into the
+   downloads folder (`/mnt/data` in ChatGPT, `/mnt/user-data/outputs` in Claude;
+   the pipeline does this and prints `Download file:` lines) under fresh
+   descriptive names (e.g. `apple-fl-dashboard.html`) and attach those, never
+   an earlier copy or a `chatgpt.com/library` URL. With no downloads folder,
+   give plain-text paths and rely on the live link. Never claim a file was
+   provided if it was not.
 
 Close the text with two short lines: **How sure are we** (scores depend on which
 assets are known and on damage functions, so they suit comparing companies and
 futures; Route 2 uses an open map of one area's locations with equal values, not
 the company's asset register) and **Next step** (see each route).
 
-**Before you send, check both:** the bars are visible under Chart (the helper's
-line or the host's renderer; a file name or card is not enough), and, if map
-files exist, both are attached as download cards.
+**Before you send, check:** the bars are visible under Chart (the helper's
+line or the host's renderer; a file name or card is not enough), the first
+bullet under Dashboard and files is the full live link, and, if files exist,
+all three are attached as download cards.
 
 ## Step 1: find the company
 
@@ -104,7 +107,8 @@ never switch to CDT, and never label CDT figures as CRC Open.
 4. Prepare the chart PNG (Output section 3); show it once, in the final reply.
 5. Map: if `get_company_assets` returns coordinates, write them as
    `locations.geojson` (one point per asset, scores as numeric properties, a
-   `name` or `city` property) and follow Map. No coordinates means no map: say so.
+   `name` or `city` property) and follow Map (Route 1). No coordinates means no
+   map: say so. The dashboard needs CRC Open data, so Route 1 has no dashboard.
 
 Scores are fractions; multiply by 100. **Expected impact** = average damage as a
 share of asset value. **Tail risk** (`cvar_95`) = average damage in the worst 5%
@@ -134,14 +138,16 @@ browser tool cannot fetch GitHub, download with `curl` in a shell instead.
 python -m pip install --quiet --upgrade "crc-sdk>=1.2,<2"
 curl -fsSL -o how_exposed_is_this_company.py \
   https://raw.githubusercontent.com/RiskThinking/crc-docs/main/pipelines/how_exposed_is_this_company.py
-python how_exposed_is_this_company.py --brand "BRAND" --bounds W S E N --region XX --skip-cdt
+python how_exposed_is_this_company.py --brand "BRAND" --bounds W S E N --region XX --area "AREA" --skip-cdt
 ```
+
+Work out `AREA` yourself as "Region, Country, Continent" (for example "Florida, United States, North America"); the dashboard shows it under the title.
 
    The Overture query can take about two minutes, longer than some sandboxes
    allow one command. Run it in the background
    (`nohup python ... > run.log 2>&1 &`), check `run.log` every 20 seconds until
    the process has exited, then read `summary.json` and the printed lines (the
-   `GeoJSON:` line alone is not a completion signal: a run with no places never
+   `GeoJSON:`-style file line alone is not a completion signal; wait for `Live dashboard:`: a run with no places never
    prints it). Keep the same `--output` folder so retries reuse the cached
    locations. If it still fails, say so and why; never quote numbers from a run
    you did not just complete. If no places are found, try other spellings.
@@ -176,33 +182,42 @@ If downloads fail, the sandbox likely blocks the network: ask to allow
 `stac.overturemaps.org`, `overturemaps-us-west-2.s3.amazonaws.com`,
 `www.ncei.noaa.gov`, or use Route 3.
 
-## Map (every route with locations; deliver it without being asked)
+## Dashboard (Route 2; deliver it without being asked)
 
-The pipeline already builds the map and prints `Live map:`, `Map:` and
-`GeoJSON:` lines. If a line is missing, or the data came from Route 1, run
+The pipeline builds the dashboard and prints `Live dashboard:`, `Link files:`,
+`Dashboard:`, `Data:` and a ready-made **Dashboard and files** list. The
+dashboard is one page: the answer, a switch between hazards and periods, a
+table that follows the switches, interactive charts and the hazard map of every location, in the same colours as
+the chart above. If the run printed `No live dashboard built`, say so and give
+the table and chart; never write a link of your own.
+
+- **Live link:** paste the pipeline's `- [Open the live dashboard](...)` line
+  unchanged as the first bullet of **Dashboard and files**, in the answer text.
+  Never shorten, retype or truncate it; if cut off, read it from
+  `live_dashboard_link.txt` in the output folder. Never attach
+  `live_dashboard.html`. Do not start a server or embed the dashboard in the
+  chat: it only works in a browser tab, so the static chart stays under Chart.
+- **Dashboard file:** `pipeline_output/company/dashboard/index.html` (about 3 MB,
+  one self-contained file); opens in Chrome, Safari or Firefox and needs internet
+  for the map's basemap.
+- **GeoJSON:** `pipeline_output/company/locations.geojson`, one point per
+  location with hurricane counts and expected-damage fields; also opens in QGIS,
+  geojson.io or Kepler.gl.
+
+## Map (Route 1 only: CDT locations; deliver it without being asked)
+
+CDT results have no dashboard, so give the live map of the asset locations. Run
 (inside a checkout use `tools/build_map_page.py`):
 
 ```sh
 curl -fsSL -o build_map_page.py \
   https://raw.githubusercontent.com/RiskThinking/crc-docs/main/tools/build_map_page.py
 python build_map_page.py pipeline_output/company/locations.geojson --link
-python build_map_page.py pipeline_output/company/locations.geojson \
-  --output pipeline_output/company/map
 ```
 
-Always use this script, never a map of your own; keep its Settings control
-overlaid top-right (`controlsPlacement: "overlay-top-right"`).
-
-- **Live link:** paste the pipeline's `- [Open the live map](...)` line unchanged
-  as the first bullet of **Map and files**, in the answer text. Never shorten,
-  retype or truncate it; if cut off, read `live_map_link.txt` next to the GeoJSON
-  or attach `live_map.html`. Do not start a server or embed the map in the chat:
-  it only works in a browser tab.
-- **Map file:** `pipeline_output/company/map/index.html` (about 3 MB); opens in
-  Chrome, Safari or Firefox and needs internet for the basemap.
-- **GeoJSON:** `pipeline_output/company/locations.geojson`, one point per
-  location with hurricane counts and expected-damage fields; also opens in QGIS,
-  geojson.io or Kepler.gl.
+Always use this script, never a map of your own. Paste its `Live map:` link as
+`- [Open the live map](URL)`, the first bullet of the files block, unchanged,
+and attach `locations.geojson` and the chart PNG.
 
 ## Rules
 

@@ -25,22 +25,28 @@ function inlineMaplibreWorker(): Plugin {
   };
 }
 
-export default defineConfig({
-  plugins: [inlineMaplibreWorker(), tailwindcss()],
-  define: { "process.env.NODE_ENV": JSON.stringify("production") },
-  esbuild: { jsx: "automatic" },
-  build: {
-    outDir: path.resolve(__dirname, "../../assets/crc-viz"),
-    emptyOutDir: false,
-    cssCodeSplit: false,
-    lib: {
-      entry: path.resolve(__dirname, "entry.tsx"),
-      name: "CrcViz",
-      formats: ["iife"],
-      fileName: () => "crc-viz.js",
+// `vite build --mode charts` builds the charts-only bundle (no map) next to the full one.
+export default defineConfig(({ mode }) => {
+  const chartsOnly = mode === "charts";
+  const name = chartsOnly ? "crc-viz-charts" : "crc-viz";
+
+  return {
+    plugins: [inlineMaplibreWorker(), tailwindcss()],
+    define: { "process.env.NODE_ENV": JSON.stringify("production") },
+    esbuild: { jsx: "automatic" },
+    build: {
+      outDir: path.resolve(__dirname, "../../assets/crc-viz"),
+      emptyOutDir: false,
+      cssCodeSplit: false,
+      lib: {
+        entry: path.resolve(__dirname, chartsOnly ? "entry-charts.tsx" : "entry.tsx"),
+        name: "CrcViz",
+        formats: ["iife"],
+        fileName: () => `${name}.js`,
+      },
+      rollupOptions: {
+        output: { assetFileNames: `${name}.[ext]` },
+      },
     },
-    rollupOptions: {
-      output: { assetFileNames: "crc-viz.[ext]" },
-    },
-  },
+  };
 });

@@ -33,7 +33,8 @@ from typing import Any
 # Where a standalone copy of this script downloads the bundle from. Point
 # CRC_VIZ_BASE_URL elsewhere (a release, a CDN) to use another build.
 BUNDLE_URL = (
-    "https://raw.githubusercontent.com/RiskThinking/crc-docs/main/assets/crc-viz"
+    "https://raw.githubusercontent.com/RiskThinking/crc-docs/"
+    f"{os.environ.get('CRC_DOCS_REF') or 'main'}/assets/crc-viz"
 )
 BUNDLE_FILES = ("crc-viz.js", "crc-viz.css")
 # Expected yearly damage per location, averaged over the early and late windows
@@ -162,8 +163,8 @@ VIEWER_BOOT = """  const hint = document.getElementById("fallback");
 LINK_URL = "https://riskthinking.github.io/crc-docs/map/"
 
 
-def encode_link(geojson: dict[str, Any], base: str = LINK_URL) -> str:
-    """A link to the hosted viewer with every location packed into the #fragment."""
+def pack_geojson(geojson: dict[str, Any]) -> dict[str, Any]:
+    """Every location as ``{"k": [numeric keys], "r": [[lon, lat, title, value per key], ...]}``."""
     features = geojson.get("features") or []
     keys: list[str] = []
     for feature in features:
@@ -189,10 +190,20 @@ def encode_link(geojson: dict[str, Any], base: str = LINK_URL) -> str:
             ]
             + values
         )
-    text = json.dumps({"k": keys, "r": rows}, separators=(",", ":"), ensure_ascii=False)
+    return {"k": keys, "r": rows}
+
+
+def deflate_text(text: str) -> str:
+    """Raw-deflate then base64url (no padding): the form every live link carries."""
     packer = zlib.compressobj(9, zlib.DEFLATED, -15)
     packed = packer.compress(text.encode()) + packer.flush()
-    return base + "#" + base64.urlsafe_b64encode(packed).decode().rstrip("=")
+    return base64.urlsafe_b64encode(packed).decode().rstrip("=")
+
+
+def encode_link(geojson: dict[str, Any], base: str = LINK_URL) -> str:
+    """A link to the hosted viewer with every location packed into the #fragment."""
+    text = json.dumps(pack_geojson(geojson), separators=(",", ":"), ensure_ascii=False)
+    return base + "#" + deflate_text(text)
 
 
 def decode_link(link: str) -> dict[str, Any]:

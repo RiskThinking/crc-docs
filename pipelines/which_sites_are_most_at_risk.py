@@ -32,10 +32,8 @@ from __future__ import annotations
 
 import argparse
 import csv
-import importlib.util
 import json
 import os
-import shutil
 import sys
 import tempfile
 import urllib.request
@@ -390,116 +388,42 @@ def sites_geojson(
     return {"type": "FeatureCollection", "features": features}
 
 
-MAP_TOOL_URL = "https://raw.githubusercontent.com/RiskThinking/crc-docs/main/tools/build_map_page.py"
+# Set CRC_DOCS_REF (a branch, tag or commit) to test a pinned revision: the dashboard
+# helpers and the crc-viz bundle are then downloaded from that ref instead of main.
+CRC_DOCS_REF = os.environ.get("CRC_DOCS_REF") or "main"
+RAW_URL = f"https://raw.githubusercontent.com/RiskThinking/crc-docs/{CRC_DOCS_REF}/"
+DASHBOARD_TOOL_FILES = (
+    "tools/build_map_page.py",
+    "tools/dashboard_colours.py",
+    "tools/dashboard_specs.py",
+    "tools/build_dashboard_page.py",
+    "tools/deliver_dashboard.py",
+    "assets/impact_risk_colours.json",
+)
 
 
-def map_tool(output: Path) -> tuple[Any, bool]:
-    """The map tool module and whether it came from this checkout.
+def deliver_dashboard(skill: str, output: Path) -> None:
+    """Print the live dashboard link, the page file and the downloads (see tools/deliver_dashboard.py).
 
-    A script downloaded on its own has no ``tools/`` folder, so the tool is fetched
-    from the repository instead; the map never depends on the skill being read.
+    A script downloaded on its own has no ``tools/`` folder, so the tool is fetched from
+    the repository instead; the dashboard never depends on the skill being read.
     """
     root = Path(__file__).resolve().parents[1]
-    if (root / "tools" / "build_map_page.py").is_file():
-        sys.path.insert(0, str(root))
-        try:
-            from tools import build_map_page
-
-            return build_map_page, True
-        except ImportError:
-            pass
+    local = (root / "tools" / "deliver_dashboard.py").is_file()
     try:
-        path = output / "map_tool" / "build_map_page.py"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with urllib.request.urlopen(MAP_TOOL_URL, timeout=60) as response:
-            path.write_bytes(response.read())
-        spec = importlib.util.spec_from_file_location("build_map_page", path)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        return module, False
-    except (OSError, ImportError, SyntaxError):  # offline or blocked
-        return None, False
+        if not local:
+            root = output / "dashboard_tool"
+            for name in DASHBOARD_TOOL_FILES:
+                target = root / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with urllib.request.urlopen(RAW_URL + name, timeout=60) as response:
+                    target.write_bytes(response.read())
+        sys.path.insert(0, str(root))
+        from tools import deliver_dashboard
 
-
-HOST_DOWNLOADS = (Path("/mnt/user-data/outputs"), Path("/mnt/data"))
-
-
-def publish_downloads(files: dict[str, Path]) -> bool:
-    """Copy the map files into the chat host's downloads folder, if it has one.
-
-    ChatGPT serves files in ``/mnt/data`` and Claude in ``/mnt/user-data/outputs``; the
-    chat shows each file there as a download button. Links to file paths (even
-    ``sandbox:``) open the sandbox instead of downloading, so the answer must not use them.
-    """
-    for folder in HOST_DOWNLOADS:
-        if not (folder.is_dir() and os.access(folder, os.W_OK)):
-            continue
-        for name, source in files.items():
-            if source.is_file():
-                shutil.copy2(source, folder / name)
-                print(f"Download file: {folder / name}")
-        print(
-            f"These files are in the chat's downloads folder {folder}: the chat shows "
-            "them as download buttons. Name them in plain text; do not write links."
-        )
-        return True
-    return False
-
-
-def deliver_map(output: Path, geojson_name: str, title: str) -> None:
-    """Print the three map outputs the person should receive: link, page, GeoJSON."""
-    geojson = output / geojson_name
-    tool, local = map_tool(output)
-    if tool is None:
-        print(
-            f"No map built (map tool could not be fetched); GeoJSON: {geojson.resolve()} "
-            "(open it in QGIS or geojson.io)."
-        )
-        return
-    link = tool.encode_link(json.loads(geojson.read_text()))
-    print(f"Live map: {link}")
-    write_atomic(output / "live_map_link.txt", link + "\n")
-    write_atomic(
-        output / "live_map.html",
-        '<!doctype html><meta charset="utf-8"><title>Open the map</title>'
-        f'<meta http-equiv="refresh" content="0;url={link}">'
-        f'<p><a href="{link}">Open the live map</a></p>\n',
-    )
-    print(
-        f"Link files: {(output / 'live_map.html').resolve()} (opens the map when "
-        f"opened in a browser) and {(output / 'live_map_link.txt').resolve()} "
-        "(the full link as text)"
-    )
-    viz = tool.find_bundle(download=not local)
-    if viz is not None:
-        page = tool.build(geojson, viz, output / "map", title)
-        print(f"Map: {page.resolve()} (one self-contained file; open it in a browser)")
-    else:
-        print("No map file built (crc-viz bundle not found); the live map link works.")
-    print(f"GeoJSON: {geojson.resolve()} (also opens in QGIS, geojson.io or Kepler.gl)")
-    shared = publish_downloads(
-        {
-            "sites-map.html": output / "map" / "index.html",
-            "sites-locations.geojson": geojson,
-        }
-    )
-    print(
-        "Paste this Map and files list into your answer unchanged. The live map line "
-        "is the only link; the file names are plain text, never links:"
-    )
-    print(f"- [Open the live map]({link})")
-    map_file = (
-        "sites-map.html" if shared else str((output / "map" / "index.html").resolve())
-    )
-    geo_file = "sites-locations.geojson" if shared else str(geojson.resolve())
-    note = " (download button below)" if shared else ""
-    print(
-        f"- {map_file}: the map as one file{note}; opens in Chrome, Safari or "
-        "Firefox and needs internet for the basemap"
-    )
-    print(
-        f"- {geo_file}: the map data{note}; also opens in QGIS, geojson.io or Kepler.gl"
-    )
+        deliver_dashboard.deliver(skill, output, local=local)
+    except Exception as error:  # noqa: BLE001 - the answer and its files are still good without it
+        print(f"No live dashboard built ({type(error).__name__}: {error}).")
 
 
 def write_atomic(path: Path, text: str) -> None:
@@ -538,6 +462,16 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         metavar=("START", "END"),
         help="ERA5 years to fit (about 16-20 GB of downloads per year and hazard)",
     )
+    parser.add_argument(
+        "--area",
+        default="",
+        help='Where it is, as Region, Country, Continent (e.g. "Arizona, United States, North America"); shown under the dashboard title',
+    )
+    parser.add_argument(
+        "--entity",
+        default="",
+        help="Whose sites these are, when the person names a company or portfolio; shown first under the dashboard title",
+    )
     parser.add_argument("--output", type=Path, default=Path("pipeline_output/sites"))
     parser.add_argument(
         "--skip-era5", action="store_true", help="Skip the slow ERA5 baseline"
@@ -568,6 +502,8 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         "question": "Which sites face the biggest climate change, and from what?",
         "sites": sites,
         "answer": answer,
+        "area": args.area,
+        "entity": args.entity,
         "units": {hazard: unit for hazard, (_, unit) in HAZARDS.items()},
         "a_era5": era5,
         "b_crc_open": crc_open,
@@ -599,7 +535,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
 
     print(answer)
     if crc_open["available"]:
-        deliver_map(args.output, "sites.geojson", "Sites on the CRC map")
+        deliver_dashboard("sites", args.output)
     return summary
 
 

@@ -1,0 +1,584 @@
+from __future__ import annotations
+
+import copy
+import re
+from pathlib import Path
+
+import pytest
+
+from tools import build_dashboard_page as page
+from tools import dashboard_specs as specs
+
+HOT = {
+    "place": {"name": "Phoenix</script>", "latitude": 33.45, "longitude": -112.07},
+    "answer": "In Phoenix, a 1-in-10-year hottest day reaches about 49.8 °C.",
+    "b_crc_open": {
+        "return_levels_c": {
+            "2021-2030": {"2": 46.9, "10": 49.8, "50": 52.8},
+            "2076-2085": {"2": 50.1, "10": 53.6, "50": 56.9},
+        },
+        "baseline_1_in_10_becomes_every_n_years": {"2021-2030": 10.0, "2076-2085": 1.7},
+    },
+    "a_station": {
+        "station_name": "PHOENIX AP",
+        "return_levels_c": {"2": 46.3, "10": 47.8, "50": 48.5},
+    },
+}
+
+
+@pytest.fixture
+def viz(tmp_path: Path) -> Path:
+    folder = tmp_path / "viz"
+    folder.mkdir()
+    for name in ("crc-viz", "crc-viz-charts"):
+        (folder / f"{name}.js").write_text(f"window.name_{name.replace('-', '_')}=1;")
+        (folder / f"{name}.css").write_text("body{}")
+    return folder
+
+
+def test_how_hot_spec_covers_every_control_state() -> None:
+    spec = specs.how_hot(HOT)
+    page.check_spec(spec)
+    curve = next(p for p in spec["panels"] if p["id"] == "curve")
+    assert set(curve["variants"]) == {"2", "10", "50"}
+    labels = [s["label"] for s in curve["variants"]["10"]["props"]["series"]]
+    assert labels[0].startswith("Measured past")
+    assert curve["variants"]["10"]["props"]["markers"] == [
+        {"x": 10, "label": "1 in 10"}
+    ]
+
+
+def test_how_hot_without_station_has_no_station_series() -> None:
+    summary = copy.deepcopy(HOT)
+    del summary["a_station"]
+    series = next(p for p in specs.how_hot(summary)["panels"] if p["id"] == "curve")[
+        "variants"
+    ]["10"]["props"]["series"]
+    assert [s["id"] for s in series] == ["2021-2030", "2076-2085"]
+
+
+def test_build_inlines_charts_only_bundle_and_escapes(
+    tmp_path: Path, viz: Path
+) -> None:
+    out = page.build(specs.how_hot(HOT), tmp_path / "out", viz)
+    html = out.read_text()
+    assert "name_crc_viz_charts" in html
+    assert "name_crc_viz=" not in html  # no map code for a charts-only page
+    assert "Phoenix</script>" not in html  # "</" must not end the inline script
+
+
+def test_check_spec_rejects_missing_variant() -> None:
+    spec = specs.how_hot(HOT)
+    del spec["panels"][0]["variants"]["50"]
+    with pytest.raises(ValueError, match="every control state"):
+        page.check_spec(spec)
+
+
+def test_check_spec_rejects_bad_default() -> None:
+    spec = specs.how_hot(HOT)
+    spec["controls"][0]["default"] = "7"
+    with pytest.raises(ValueError, match="default"):
+        page.check_spec(spec)
+
+
+def test_footer_names_release_and_date_and_degrades() -> None:
+    summary = {
+        "b_crc_open": {"release": "r1"},
+        "created_at": "2026-12-03T17:50:44+00:00",
+    }
+    text = specs.footer(summary)
+    assert text.endswith("use) · Release r1 · generated 3 Dec 2026")
+    assert specs.footer({}) == specs.LICENCE_FOOTER.rstrip(".")
+    assert specs.footer({"created_at": "not a date"}) == specs.LICENCE_FOOTER.rstrip(
+        "."
+    )
+
+
+def _point(**props: float | str) -> dict:
+    return {
+        "type": "Feature",
+        "geometry": {"type": "Point", "coordinates": [-82.5, 28.0]},
+        "properties": props,
+    }
+
+
+def test_sites_map_follows_hazard_and_period() -> None:
+    summary = {
+        "answer": "a",
+        "b_crc_open": {
+            "windows": {
+                "early": ["2021-2030", "2031-2040"],
+                "late": ["2066-2075", "2076-2085"],
+            },
+            "one_in_10": {
+                "A": {
+                    h: {"early": 1.0, "late": 2.0, "change": 1.0}
+                    for h in ("tx_max", "rx1day", "fwi")
+                }
+            },
+        },
+    }
+    props = {"title": "A"}
+    for h in ("tx_max", "rx1day", "fwi"):
+        props |= {f"{h}_2025_2035": 1.0, f"{h}_2070_2080": 2.0, f"{h}_change": 1.0}
+    spec = specs.sites(
+        summary, {"type": "FeatureCollection", "features": [_point(**props)]}
+    )
+    page.check_spec(spec)
+    states = spec["map"]["states"]
+    assert states["rx1day|change"]["visKey"] == "rx1day_change"
+    assert states["rx1day|early"]["visKey"] == "rx1day_2025_2035"
+    assert states["fwi|late"]["visKey"] == "fwi_2070_2080"
+
+
+def test_company_map_follows_hazard_and_period() -> None:
+    summary = {
+        "answer": "a",
+        "brand": "X",
+        "b_crc_open": {
+            "windows": {
+                "early": ["2021-2030", "2031-2040"],
+                "late": ["2066-2075", "2076-2085"],
+            },
+            "average_expected_damage_pct": {
+                h: {"early": 0.5, "late": 0.6} for h in ("total", "cyclone", "rx1day")
+            },
+        },
+    }
+    props = {"name": "S", "city": "T"}
+    for p in ("total", "storm", "downpour"):
+        props |= {f"{p}_damage_2025_2035": 0.5, f"{p}_damage_2070_2080": 0.6}
+    spec = specs.company(
+        summary, {"type": "FeatureCollection", "features": [_point(**props)]}
+    )
+    page.check_spec(spec)
+    states = spec["map"]["states"]
+    assert states["cyclone|early"]["visKey"] == "storm_damage_2025_2035"
+    assert states["rx1day|late"]["visKey"] == "downpour_damage_2070_2080"
+
+
+def test_check_spec_rejects_map_state_gap() -> None:
+    spec = specs.how_hot(HOT)
+    spec["map"] = {
+        "geojson": {},
+        "layers": [],
+        "depends": ["rp"],
+        "states": {"2": {"visKey": "a"}},
+    }
+    with pytest.raises(ValueError, match="map states"):
+        page.check_spec(spec)
+
+
+def test_top_of_says_how_many_were_cut() -> None:
+    assert specs.top_of(15, 52, "sites") == "Top 15 of 52 sites"
+    assert specs.top_of(10, 10, "sites") == "All 10 sites"
+
+
+def test_colours_live_only_in_the_colours_module() -> None:
+    import re
+
+    from tools import dashboard_colours as colours
+
+    tools = Path(__file__).resolve().parents[1] / "tools"
+    for name in ("build_dashboard_page.py", "dashboard_specs.py", "demo_dashboards.py"):
+        assert not re.search(r"#[0-9a-fA-F]{3,8}\b", (tools / name).read_text()), name
+    # the damage reds are read from the shared asset, not copied
+    assert colours.IMPACT_REDS[0] == "#fed6c3"
+    assert len(colours.IMPACT_REDS) == 10
+    assert colours.HAZARD_COLOUR["cyclone"] in colours.CYCLONE_TAUPE
+    assert "--accent:" in colours.css_vars()
+
+
+def test_built_page_carries_the_theme_variables(tmp_path: Path, viz: Path) -> None:
+    from tools import dashboard_colours as colours
+
+    html = page.build(specs.how_hot(HOT), tmp_path / "out", viz).read_text()
+    assert f"--accent:{colours.THEME['accent']};" in html
+    assert "/*ROOT*/" not in html
+
+
+def test_company_donut_slices_are_shares_that_differ() -> None:
+    summary = {
+        "answer": "a",
+        "brand": "X",
+        "b_crc_open": {
+            "windows": {
+                "early": ["2021-2030", "2031-2040"],
+                "late": ["2066-2075", "2076-2085"],
+            },
+            "average_expected_damage_pct": {
+                "total": {"early": 0.79, "late": 0.79},
+                "cyclone": {"early": 0.74, "late": 0.74},
+                "rx1day": {"early": 0.05, "late": 0.05},
+            },
+        },
+    }
+    props = {"name": "S", "city": "T"}
+    for p in ("total", "storm", "downpour"):
+        props |= {f"{p}_damage_2025_2035": 0.5, f"{p}_damage_2070_2080": 0.6}
+    spec = specs.company(
+        summary, {"type": "FeatureCollection", "features": [_point(**props)]}
+    )
+    donut = next(p for p in spec["panels"] if p["id"] == "share")["variants"]["late"][
+        "props"
+    ]
+    values = {s["id"]: s["value"] for s in donut["slices"]}
+    assert sum(values.values()) == pytest.approx(100)
+    assert values["cyclone"] > 90
+    assert values["rx1day"] < 10
+
+
+def test_company_damage_tiles_follow_the_hazard() -> None:
+    summary = {
+        "answer": "a",
+        "brand": "X",
+        "b_crc_open": {
+            "windows": {
+                "early": ["2021-2030", "2031-2040"],
+                "late": ["2066-2075", "2076-2085"],
+            },
+            "average_expected_damage_pct": {
+                "total": {"early": 0.76, "late": 0.79},
+                "cyclone": {"early": 0.74, "late": 0.74},
+                "rx1day": {"early": 0.02, "late": 0.05},
+            },
+        },
+    }
+    props = {"name": "S", "city": "T"}
+    for p in ("total", "storm", "downpour"):
+        props |= {f"{p}_damage_2025_2035": 0.5, f"{p}_damage_2070_2080": 0.6}
+    spec = specs.company(
+        summary, {"type": "FeatureCollection", "features": [_point(**props)]}
+    )
+    page.check_spec(spec)
+    early, late = spec["tiles"][0], spec["tiles"][1]
+    assert early["depends"] == late["depends"] == "hazard"
+    assert early["variants"]["rx1day"]["value"] == "0.02%"
+    assert late["variants"]["rx1day"]["value"] == "0.05%"
+    assert late["variants"]["rx1day"]["note"].startswith("+150%")
+    assert late["variants"]["cyclone"]["value"] == "0.74%"
+
+
+def test_farm_colours_rain_and_dry_measures_differently() -> None:
+    from tools import dashboard_colours as colours
+
+    def measure(a: float, b: float) -> dict:
+        return {
+            "2021-2040": a,
+            "2066-2085": b,
+            "change_percent": round(100 * (b / a - 1), 1),
+        }
+
+    summary = {
+        "answer": "a",
+        "b_crc_open": {
+            "windows": ["2021-2040", "2066-2085"],
+            "measures": {
+                "annual_rain_1_in_10_dry_mm": measure(300, 260),
+                "longest_dry_spell_1_in_10_days": measure(70, 96),
+            },
+        },
+    }
+    spec = specs.farm(summary)
+    page.check_spec(spec)
+    options = {o["value"]: o["colour"] for o in spec["controls"][0]["options"]}
+    assert options["annual_rain_1_in_10_dry_mm"] == colours.SWITCH_ON["water"]
+    assert options["longest_dry_spell_1_in_10_days"] == colours.SWITCH_ON["dry"]
+    assert (
+        options["annual_rain_1_in_10_dry_mm"]
+        != options["longest_dry_spell_1_in_10_days"]
+    )
+    card = spec["tiles"][1]["variants"]["longest_dry_spell_1_in_10_days"]
+    assert card["colour"] == colours.SWITCH_ON["dry"]
+
+
+def test_company_spread_panel_switches_between_histogram_and_ridgeline() -> None:
+    summary = {
+        "answer": "a",
+        "brand": "X",
+        "b_crc_open": {
+            "windows": {
+                "early": ["2021-2030", "2031-2040"],
+                "late": ["2066-2075", "2076-2085"],
+            },
+            "average_expected_damage_pct": {
+                "total": {"early": 0.5, "late": 0.7},
+                "cyclone": {"early": 0.4, "late": 0.4},
+                "rx1day": {"early": 0.1, "late": 0.3},
+            },
+        },
+    }
+    features = []
+    for i in range(4):
+        props = {"name": f"S{i}", "city": "T"}
+        for p in ("total", "storm", "downpour"):
+            props |= {
+                f"{p}_damage_2025_2035": 0.1 * (i + 1),
+                f"{p}_damage_2070_2080": 0.2 * (i + 1),
+            }
+        features.append(_point(**props))
+    spec = specs.company(summary, {"type": "FeatureCollection", "features": features})
+    page.check_spec(spec)
+    switch = next(c for c in spec["controls"] if c["id"] == "dist")
+    assert switch["panel"] == "spread"  # lives in the panel's header, not the top row
+    panel = next(p for p in spec["panels"] if p["id"] == "spread")
+    assert set(panel["variants"]) == {
+        f"{h}|{d}"
+        for h in ("total", "cyclone", "rx1day")
+        for d in ("histogram", "ridgeline")
+    }
+    hist = panel["variants"]["rx1day|histogram"]
+    ridge = panel["variants"]["rx1day|ridgeline"]
+    assert hist["kind"] == "histogram" and ridge["kind"] == "ridgeline"
+    early, late = hist["props"]["series"]
+    assert (
+        len(early["values"]) == len(late["values"]) == 4
+    )  # every location, not a top-N
+    assert (early["percentile"], late["percentile"]) == (
+        0.1,
+        0.3,
+    )  # the company average
+    assert hist["props"]["percent"] is True
+
+
+def test_sites_slope_chart_states_rank_changes() -> None:
+    def vals(early: float, late: float) -> dict:
+        return {"early": early, "late": late, "change": late - early}
+
+    # tx_max: A leads early but B overtakes it late; C stays last
+    one_in_10 = {
+        "A": {"tx_max": vals(40, 41)},
+        "B": {"tx_max": vals(38, 43)},
+        "C": {"tx_max": vals(30, 31)},
+    }
+    summary = {
+        "answer": "a",
+        "b_crc_open": {
+            "windows": {
+                "early": ["2021-2030", "2031-2040"],
+                "late": ["2066-2075", "2076-2085"],
+            },
+            "one_in_10": one_in_10,
+        },
+    }
+    props = {"title": "A"}
+    props |= {"tx_max_2025_2035": 1.0, "tx_max_2070_2080": 2.0, "tx_max_change": 1.0}
+    spec = specs.sites(
+        summary, {"type": "FeatureCollection", "features": [_point(**props)]}
+    )
+    page.check_spec(spec)
+    switch = next(c for c in spec["controls"] if c["id"] == "slopeview")
+    assert switch["panel"] == "slope"
+    slope = next(p for p in spec["panels"] if p["id"] == "slope")
+    rank = slope["variants"]["tx_max|rank"]["props"]
+    labels = {s["id"]: s["label"] for s in rank["series"]}
+    assert labels["B"] == "▲ B: 2 to 3"  # positions on the axis: 3 is the most exposed
+    assert labels["A"] == "▼ A: 3 to 2"
+    assert labels["C"] == "= C: 1 to 1"
+    ys = {s["id"]: [p["y"] for p in s["points"]] for s in rank["series"]}
+    assert ys["B"] == [
+        2,
+        3,
+    ]  # position from the bottom: the most exposed site is highest
+    value = slope["variants"]["tx_max|value"]["props"]
+    assert [p["y"] for s in value["series"] if s["id"] == "B" for p in s["points"]] == [
+        38,
+        43,
+    ]
+    assert [p["x"] for p in rank["series"][0]["points"]] == [2030, 2075]
+
+
+def test_how_hot_cards_take_darker_colours_for_hotter_periods() -> None:
+    early, late = specs.how_hot(HOT)["tiles"][:2]
+    assert early["variants"]["10"]["colour"] != late["variants"]["10"]["colour"]
+
+
+def test_live_link_round_trips_a_charts_dashboard() -> None:
+    spec = specs.how_hot(HOT)
+    link = page.encode_link(spec)
+    assert link.startswith(page.DASHBOARD_URL + "charts/#")
+    assert page.decode_link(link) == {"spec": spec}
+
+
+def test_live_link_packs_the_map_locations_compactly() -> None:
+    props = {"title": "A"}
+    for h in ("tx_max", "rx1day", "fwi"):
+        props |= {f"{h}_2025_2035": 1.0, f"{h}_2070_2080": 2.0, f"{h}_change": 1.0}
+    summary = {
+        "answer": "a",
+        "b_crc_open": {
+            "windows": {"early": ["2021-2030"], "late": ["2066-2075"]},
+            "one_in_10": {
+                "A": {
+                    h: {"early": 1.0, "late": 2.0, "change": 1.0}
+                    for h in ("tx_max", "rx1day", "fwi")
+                }
+            },
+        },
+    }
+    spec = specs.sites(
+        summary, {"type": "FeatureCollection", "features": [_point(**props)]}
+    )
+    link = page.encode_link(spec)
+    pack = page.decode_link(link)
+    assert link.startswith(page.DASHBOARD_URL + "map/#")
+    assert "geojson" not in pack["spec"]["map"]
+    assert pack["geo"]["r"][0][:3] == [-82.5, 28.0, "A"]
+    assert "tx_max_change" in pack["geo"]["k"]
+
+
+def test_hosted_viewers_read_the_spec_from_the_link(tmp_path: Path, viz: Path) -> None:
+    html = page.build_viewer(tmp_path, with_map=False, viz=viz).read_text()
+    assert "location.hash" in html and "DecompressionStream" in html
+    assert "const SPEC" not in html
+    assert html.count("</script>") == html.count("<script")
+
+
+def test_every_pipeline_fetches_the_files_the_dashboard_needs() -> None:
+    root = Path(__file__).resolve().parents[1]
+    copies = set()
+    for name in (
+        "how_hot_will_it_get",
+        "how_hard_will_it_rain",
+        "will_my_farm_get_drier",
+        "which_sites_are_most_at_risk",
+        "how_exposed_is_this_company",
+    ):
+        text = (root / "pipelines" / f"{name}.py").read_text()
+        start = text.index("RAW_URL = ")
+        copies.add(
+            text[start : text.index("\n\n\n", text.index("def deliver_dashboard"))]
+        )
+    assert len(copies) == 1, "the five deliver_dashboard copies drifted apart"
+    for file in re.findall(r'"((?:tools|assets)/[\w./]+)"', copies.pop()):
+        assert (root / file).is_file(), file
+
+
+def test_intro_is_a_headline_and_up_to_three_bullets() -> None:
+    parts = specs.intro_of(
+        "First one. Second, 0.76% here. Third (SSP5-8.5). Fourth. Fifth."
+    )
+    assert parts["headline"] == "First one."
+    assert parts["bullets"] == ["Second, 0.76% here.", "Third (SSP5-8.5).", "Fourth."]
+    assert specs.intro_of("Only one.") == {"headline": "Only one.", "bullets": []}
+
+
+def test_how_hot_table_follows_the_return_period_switch() -> None:
+    spec = specs.how_hot(HOT)
+    page.check_spec(spec)
+    table = spec["panels"][0]
+    assert table["table"] and table["id"] == "table"
+    rows = {k: v["props"]["row"] for k, v in table["variants"].items()}
+    first = table["variants"][next(iter(rows))]["props"]
+    assert first["rows"][rows[next(iter(rows))]][0].startswith("1 in ")
+    assert sorted(rows.values()) == list(range(len(rows)))
+    assert all(len(r) == len(first["columns"]) for r in first["rows"])
+
+
+def test_subtitle_names_the_place_and_its_area() -> None:
+    assert specs.where("Phoenix", area="Arizona, United States, North America") == (
+        "Phoenix · Arizona, United States, North America"
+    )
+    assert specs.where("Phoenix", area=None) == "Phoenix"
+    hot = {**HOT, "place": {"name": "Phoenix", "area": "Arizona, United States"}}
+    assert specs.how_hot(hot)["subtitle"] == "Phoenix · Arizona, United States"
+
+
+def test_sites_intro_has_one_bullet_per_hazard_with_values() -> None:
+    values = {
+        "A": {"tx_max": {"early": 30.0, "late": 34.5, "change": 4.5}},
+        "B": {"tx_max": {"early": 31.0, "late": 33.0, "change": 2.0}},
+    }
+    hazards = {"tx_max": ("Hottest day", "°C", 1)}
+
+    def ranked(h: str, view: str) -> list[tuple[str, float]]:
+        return sorted(((s, v[h][view]) for s, v in values.items()), key=lambda r: -r[1])
+
+    intro = specs.sites_intro("2021-2040", "2066-2085", values, hazards, ranked)
+    assert "across 2 sites" in intro["headline"]
+    assert intro["bullets"] == ["Hottest day: A, +4.5 °C (30.0 to 34.5 °C)"]
+
+
+def test_site_names_lists_the_sites_in_the_subtitle():
+    from tools.dashboard_specs import site_names
+
+    assert site_names(["Toronto"]) == "Toronto"
+    assert site_names(["Toronto", "Dallas"]) == "Toronto and Dallas"
+    assert site_names(list("ABCD")) == "A, B, C and D"
+    assert site_names(list("ABCDEFGHIJKL")) == "A, B, C and 9 more sites"
+
+
+def test_sites_subtitle_starts_with_the_entity_when_given():
+    import json
+    from pathlib import Path
+
+    from tools import dashboard_specs as ds
+
+    out = Path("pipeline_output/sites")
+    if not (out / "summary.json").is_file():
+        return
+    summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+    geo = json.loads((out / "sites.geojson").read_text(encoding="utf-8"))
+    assert ds.sites({**summary, "entity": "Acme"}, geo)["subtitle"].startswith("Acme, ")
+
+
+def test_negative_site_changes_are_not_shown_with_a_plus_sign() -> None:
+    props = {"title": "A"}
+    for h in ("tx_max", "rx1day", "fwi"):
+        props |= {f"{h}_2025_2035": 5.0, f"{h}_2070_2080": 3.0, f"{h}_change": -2.0}
+    summary = {
+        "answer": "a",
+        "b_crc_open": {
+            "windows": {"early": ["2021-2030"], "late": ["2066-2075"]},
+            "one_in_10": {
+                "A": {
+                    h: {"early": 5.0, "late": 3.0, "change": -2.0}
+                    for h in ("tx_max", "rx1day", "fwi")
+                }
+            },
+        },
+    }
+    spec = specs.sites(
+        summary, {"type": "FeatureCollection", "features": [_point(**props)]}
+    )
+    values = [
+        v["value"]
+        for t in spec["tiles"]
+        for v in (t.get("variants") or {"": t}).values()
+    ]
+    assert values and not any("+-" in v for v in values)
+
+
+def test_table_clicks_must_name_real_switch_values() -> None:
+    spec = {
+        "title": "T",
+        "answer": "a",
+        "tiles": [],
+        "controls": [
+            {
+                "id": "rp",
+                "label": "R",
+                "options": [{"value": "2"}, {"value": "5"}],
+                "default": "2",
+            }
+        ],
+        "panels": [
+            specs.table_panel(
+                "t",
+                "",
+                [],
+                {
+                    "": {
+                        "columns": ["A"],
+                        "rows": [["x"], ["y"]],
+                        "rowSets": [{"rp": "2"}, {"rp": "5"}],
+                    }
+                },
+            )
+        ],
+    }
+    page.check_spec(spec)
+    bad = copy.deepcopy(spec)
+    bad["panels"][0]["variants"][""]["props"]["rowSets"][1] = {"rp": "99"}
+    with pytest.raises(ValueError, match="not a switch value"):
+        page.check_spec(bad)

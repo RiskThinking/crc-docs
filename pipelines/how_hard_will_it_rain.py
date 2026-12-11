@@ -29,7 +29,9 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
 import tempfile
+import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -319,6 +321,44 @@ def headline(name: str, era5: dict[str, Any], crc_open: dict[str, Any]) -> str:
     return f"No heavy-rain data was found for {name}."
 
 
+# Set CRC_DOCS_REF (a branch, tag or commit) to test a pinned revision: the dashboard
+# helpers and the crc-viz bundle are then downloaded from that ref instead of main.
+CRC_DOCS_REF = os.environ.get("CRC_DOCS_REF") or "main"
+RAW_URL = f"https://raw.githubusercontent.com/RiskThinking/crc-docs/{CRC_DOCS_REF}/"
+DASHBOARD_TOOL_FILES = (
+    "tools/build_map_page.py",
+    "tools/dashboard_colours.py",
+    "tools/dashboard_specs.py",
+    "tools/build_dashboard_page.py",
+    "tools/deliver_dashboard.py",
+    "assets/impact_risk_colours.json",
+)
+
+
+def deliver_dashboard(skill: str, output: Path) -> None:
+    """Print the live dashboard link, the page file and the downloads (see tools/deliver_dashboard.py).
+
+    A script downloaded on its own has no ``tools/`` folder, so the tool is fetched from
+    the repository instead; the dashboard never depends on the skill being read.
+    """
+    root = Path(__file__).resolve().parents[1]
+    local = (root / "tools" / "deliver_dashboard.py").is_file()
+    try:
+        if not local:
+            root = output / "dashboard_tool"
+            for name in DASHBOARD_TOOL_FILES:
+                target = root / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with urllib.request.urlopen(RAW_URL + name, timeout=60) as response:
+                    target.write_bytes(response.read())
+        sys.path.insert(0, str(root))
+        from tools import deliver_dashboard
+
+        deliver_dashboard.deliver(skill, output, local=local)
+    except Exception as error:  # noqa: BLE001 - the answer and its files are still good without it
+        print(f"No live dashboard built ({type(error).__name__}: {error}).")
+
+
 def main(argv: list[str] | None = None) -> dict[str, Any]:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -333,6 +373,11 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         default=(1995, 2024),
         metavar=("START", "END"),
         help="ERA5 years to fit (about 16 GB of downloads per year)",
+    )
+    parser.add_argument(
+        "--area",
+        default="",
+        help='Where it is, as Region, Country, Continent (e.g. "Arizona, United States, North America"); shown under the dashboard title',
     )
     parser.add_argument(
         "--output", type=Path, default=Path("pipeline_output/how_hard_rain")
@@ -369,6 +414,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
             "name": args.name,
             "latitude": args.latitude,
             "longitude": args.longitude,
+            "area": args.area,
         },
         "answer": answer,
         "units": "millimetres on the wettest day of the year; return period in years",
@@ -395,6 +441,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
     write_atomic(args.output / "return_levels.csv", "\n".join(lines) + "\n")
 
     print(answer)
+    deliver_dashboard("how_hard_rain", args.output)
     return summary
 
 
