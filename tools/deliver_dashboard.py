@@ -24,7 +24,8 @@ from tools import build_dashboard_page as page
 from tools import dashboard_specs as specs
 
 BUNDLE_URL = (
-    "https://raw.githubusercontent.com/RiskThinking/crc-docs/main/assets/crc-viz"
+    "https://raw.githubusercontent.com/RiskThinking/crc-docs/"
+    f"{os.environ.get('CRC_DOCS_REF') or 'main'}/assets/crc-viz"
 )
 HOST_DOWNLOADS = (Path("/mnt/user-data/outputs"), Path("/mnt/data"))
 
