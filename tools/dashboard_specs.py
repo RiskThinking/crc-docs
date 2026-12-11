@@ -172,7 +172,9 @@ def return_levels_spec(
     windows = list(levels)
     first, last = windows[0], windows[-1]
     options = _rp_options(levels)
+    is_era5 = not summary.get("a_station") and bool(summary.get("a_era5"))
     station = summary.get("a_station") or summary.get("a_era5") or {}
+    past_label = "ERA5 historical reanalysis" if is_era5 else "Measured past"
     station_levels = station.get("return_levels_c") or station.get("return_levels_mm")
     fmt = f"{{:.{decimals}f}}"
 
@@ -189,14 +191,13 @@ def return_levels_spec(
             for w in windows
         ]
         if station_levels:
-            name = station.get("station_name") or "measured past"
             series.insert(
                 0,
                 {
                     "id": "station",
-                    "label": f"Measured past ({name})"
+                    "label": f"{past_label} ({station['station_name']})"
                     if station.get("station_name")
-                    else "Measured past",
+                    else past_label,
                     "color": MEASURED_PAST,
                     "dashed": True,
                     "points": [
@@ -272,7 +273,7 @@ def return_levels_spec(
             },
         }
     rps = [o["value"] for o in options]
-    table_columns = ["Return period"] + (["Measured past"] if station_levels else [])
+    table_columns = ["Return period"] + ([past_label] if station_levels else [])
     table_columns += windows
     table_rows = [
         [f"1 in {rp} years"]
@@ -345,8 +346,13 @@ def return_levels_spec(
 
     caveats = [AREA_NOTE, CRC_OPEN_NOTE, HORIZON_NOTE]
     if station_levels:
+        source_text = (
+            "ERA5 historical reanalysis (0.25° grid cell)"
+            if is_era5
+            else "nearest weather station's measured past"
+        )
         caveats.append(
-            "The dashed line is the nearest weather station's measured past. It can differ "
+            f"The dashed line is the {source_text}. It can differ "
             "from the models, especially for rare extremes."
         )
     place = summary.get("place", {})
