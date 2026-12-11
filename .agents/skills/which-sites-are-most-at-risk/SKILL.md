@@ -8,8 +8,8 @@ description: Ranks a list of places (stores, offices, warehouses, plants, homes)
 Every raw URL below points at the `main` branch. If the user names a different
 revision, swap it into those URLs; in a matching crc-docs checkout, use the local
 copies. When you run a pipeline from a revision other than `main`, also set
-`CRC_DOCS_RAW_URL=https://raw.githubusercontent.com/RiskThinking/crc-docs/<revision>/`
-(with the trailing slash) so it fetches its dashboard tools from the same revision;
+`CRC_DOCS_REF=<revision>` so it fetches its dashboard tools and
+the crc-viz bundle from the same revision;
 a revision is a branch or a commit hash. This skill's file is
 `https://raw.githubusercontent.com/RiskThinking/crc-docs/main/.agents/skills/which-sites-are-most-at-risk/SKILL.md`.
 

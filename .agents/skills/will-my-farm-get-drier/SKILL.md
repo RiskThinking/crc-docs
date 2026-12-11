@@ -12,8 +12,8 @@ if you can fetch it and it differs from this copy, follow the fetched one.
 
 If the user names another revision (a branch or a commit hash), skip the fetch above,
 use that revision instead of `main` in every raw URL below, and run the pipeline with
-`CRC_DOCS_RAW_URL=https://raw.githubusercontent.com/RiskThinking/crc-docs/<revision>/`
-(with the trailing slash) so it fetches its dashboard tools from the same revision.
+`CRC_DOCS_REF=<revision>` so it fetches its dashboard tools and
+the crc-viz bundle from the same revision.
 
 ## 1. Find the farm
 

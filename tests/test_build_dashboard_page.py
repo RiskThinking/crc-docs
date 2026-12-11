@@ -967,3 +967,49 @@ def test_reply_ends_with_the_run_stamp() -> None:
     text = build_reply.reply_md(_reply_spec(), ["- x"], None, stamp="Run now")
     assert text.rstrip().endswith("_Run now_")
     assert "_Run" not in build_reply.reply_md(_reply_spec(), ["- x"], None)
+
+
+def test_a_standalone_run_takes_its_dashboard_tools_from_the_chosen_revision(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A pipeline run from a branch or commit must not mix in helpers from main."""
+    import importlib
+    import importlib.util
+    import io
+    import shutil
+    import sys
+    import urllib.request
+
+    root = Path(__file__).resolve().parents[1]
+    pinned = "https://raw.githubusercontent.com/RiskThinking/crc-docs/abc1234/"
+    monkeypatch.setenv("CRC_DOCS_REF", "abc1234")
+    seen: list[str] = []
+
+    def fetch(url, timeout=None):
+        seen.append(url)
+        return io.BytesIO((root / url.removeprefix(pinned)).read_bytes())
+
+    monkeypatch.setattr(urllib.request, "urlopen", fetch)
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    saved = {
+        n: m for n, m in sys.modules.items() if n == "tools" or n.startswith("tools.")
+    }
+    (tmp_path / "pipelines").mkdir()
+    copy = tmp_path / "pipelines" / "which_sites_are_most_at_risk.py"
+    shutil.copy(root / "pipelines" / copy.name, copy)  # no tools/ beside it
+    spec = importlib.util.spec_from_file_location("standalone_sites", copy)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    for name in saved:
+        del sys.modules[name]
+    try:
+        module.deliver_dashboard("sites", tmp_path / "out")  # fails later: no results
+        wanted = [pinned + name for name in module.DASHBOARD_TOOL_FILES]
+        assert seen == wanted, seen
+        fetched = sys.modules["tools.deliver_dashboard"]
+        assert fetched.BUNDLE_URL == pinned + "assets/crc-viz"
+        assert str(tmp_path) in fetched.__file__
+    finally:
+        for name in [n for n in sys.modules if n == "tools" or n.startswith("tools.")]:
+            del sys.modules[name]
+        sys.modules.update(saved)

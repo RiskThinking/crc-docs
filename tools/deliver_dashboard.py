@@ -152,8 +152,7 @@ def run_stamp() -> str:
     The chat sends it with the answer, so an answer without a fresh stamp was not built
     from this run's ``reply_final.md``.
     """
-    root = os.environ.get("CRC_DOCS_RAW_URL", "").rstrip("/")
-    revision = root.rsplit("/", 1)[-1] if root else "main"
+    revision = os.environ.get("CRC_DOCS_REF") or "main"
     return (
         time.strftime("Run %Y-%m-%d %H:%M UTC", time.gmtime())
         + f" · crc-docs {revision}"
