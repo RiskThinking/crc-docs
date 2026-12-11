@@ -476,16 +476,109 @@ def link_base(spec: dict[str, Any], base: str = DASHBOARD_URL) -> str:
     return base + ("map/" if spec.get("map") else "charts/")
 
 
+# A link carries its data in the URL, and chats cut or skip a very long one, so a link
+# holds at most this many map locations and this many points per distribution; the
+# dashboard file keeps everything.
+LINK_MAP_LIMIT = 100
+LINK_SERIES_POINTS = 100
+
+
+def thin_values(values: list[float], points: int = LINK_SERIES_POINTS) -> list[float]:
+    """``points`` evenly spaced quantiles of ``values``: the same distribution, fewer numbers."""
+    if len(values) <= points:
+        return values
+    ordered = sorted(values)
+    last = len(ordered) - 1
+    return [ordered[round(i * last / (points - 1))] for i in range(points)]
+
+
+def thin_series(node: Any) -> Any:
+    """A copy of ``node`` whose long numeric ``values`` lists are replaced by quantiles."""
+    if isinstance(node, dict):
+        return {
+            k: thin_values(v)
+            if k == "values"
+            and isinstance(v, list)
+            and len(v) > LINK_SERIES_POINTS
+            and all(isinstance(x, (int, float)) for x in v)
+            else thin_series(v)
+            for k, v in node.items()
+        }
+    if isinstance(node, list):
+        return [thin_series(v) for v in node]
+    return node
+
+
+def link_locations(
+    spec: dict[str, Any], limit: int = LINK_MAP_LIMIT
+) -> tuple[dict[str, Any], int]:
+    """The map's GeoJSON cut to the ``limit`` most exposed locations, and the full count.
+
+    Each map state colours by one property (its ``visKey``); the kept locations are the
+    top of every one of those, so each hazard and period still shows its worst places.
+    """
+    geojson = spec["map"]["geojson"]
+    features = geojson["features"]
+    if len(features) <= limit:
+        return geojson, len(features)
+    keys = list(
+        dict.fromkeys(
+            s["visKey"]
+            for s in spec["map"].get("states", {}).values()
+            if s.get("visKey")
+        )
+    )
+    keep: set[int] = set()
+    per_key = max(1, limit // max(1, len(keys)))
+    for key in keys:
+        ranked = sorted(
+            (
+                i
+                for i, f in enumerate(features)
+                if isinstance(f["properties"].get(key), (int, float))
+            ),
+            key=lambda i: features[i]["properties"][key],
+            reverse=True,
+        )
+        keep.update(ranked[:per_key])
+    for i in range(len(features)):  # fill any room left, in file order
+        if len(keep) >= limit:
+            break
+        keep.add(i)
+    kept = [features[i] for i in sorted(keep)][:limit]
+    return {**geojson, "features": kept}, len(features)
+
+
 def encode_link(spec: dict[str, Any], base: str = DASHBOARD_URL) -> str:
-    """A link to the hosted dashboard with the whole spec packed into the #fragment."""
+    """A link to the hosted dashboard with the spec packed into the #fragment."""
+    page, data = encode_link_parts(spec, base)
+    return page + "#" + data
+
+
+def encode_link_parts(
+    spec: dict[str, Any], base: str = DASHBOARD_URL
+) -> tuple[str, str]:
+    """The hosted viewer's URL and the packed data that goes after its ``#``.
+
+    Long distributions are thinned and a large map is cut to its most exposed locations (see
+    ``LINK_MAP_LIMIT``); the page says so. ``build`` writes the complete dashboard.
+    """
     check_spec(spec)
-    body = dict(spec)
+    body = thin_series(dict(spec))
     pack: dict[str, Any] = {"spec": body}
     if spec.get("map"):
+        geojson, total = link_locations(spec)
+        shown = len(geojson["features"])
         body["map"] = {k: v for k, v in spec["map"].items() if k != "geojson"}
-        pack["geo"] = pack_geojson(spec["map"]["geojson"])
+        if shown < total:
+            note = (
+                f"Showing the {shown} most exposed of {total} locations here; the "
+                "downloaded dashboard file shows all of them."
+            )
+            body["map"]["caption"] = f"{body['map'].get('caption', '')} {note}".strip()
+        pack["geo"] = pack_geojson(geojson)
     text = json.dumps(pack, separators=(",", ":"), ensure_ascii=False)
-    return link_base(spec, base) + "#" + deflate_text(text)
+    return link_base(spec, base), deflate_text(text)
 
 
 def decode_link(link: str) -> dict[str, Any]:

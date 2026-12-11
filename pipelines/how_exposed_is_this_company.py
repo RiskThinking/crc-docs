@@ -671,6 +671,7 @@ DASHBOARD_TOOL_FILES = (
     "tools/dashboard_colours.py",
     "tools/dashboard_specs.py",
     "tools/build_dashboard_page.py",
+    "tools/build_reply.py",
     "tools/deliver_dashboard.py",
     "assets/impact_risk_colours.json",
 )
