@@ -43,6 +43,7 @@ import functools
 import hashlib
 import json
 import os
+import re
 import tempfile
 import zlib
 from pathlib import Path
@@ -117,6 +118,10 @@ header.top .sub { color:var(--muted); margin-top:2px; }
 .card.map { padding:0; overflow:hidden; display:flex; flex-direction:column; height:560px; }
 .card.map .head { padding:12px 14px 6px; }
 .card.map .body { height:auto; flex:1; }
+.card.map .body { position:relative; }
+.card.map .holder { position:absolute; inset:0; }
+.card.map .nomap { margin:auto; padding:0 24px; text-align:center; color:var(--muted); font-size:14px; }
+.card.map .nomap.cover { position:absolute; inset:0; z-index:1000; display:flex; align-items:center; justify-content:center; background:var(--card); margin:0; }
 details.how { margin-top:14px; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:10px 14px; scroll-margin-top:56px; }
 details.how summary { cursor:pointer; font-weight:600; }
 details.how ul { margin:8px 0 0; padding-left:18px; color:var(--muted); font-size:13.5px; }
@@ -181,7 +186,7 @@ BOOT = """
   });
 
   // panels
-  var grid = $("grid"), wrap = grid, mapBody = null;
+  var grid = $("grid"), wrap = grid, mapBody = null, mapHolder = null;
   var panelNodes = S.panels.map(function (p) {
     var card = el("section", "card " + (["wide", "third", "twothirds"].indexOf(p.area) >= 0 ? p.area : "") + (p.tall ? " tall" : "") + (p.table ? " tabular" : "")); card.id = "p-" + p.id;
     var top = el("div", "cardtop"); top.appendChild(el("h2", "", p.title)); card.appendChild(top);
@@ -192,14 +197,17 @@ BOOT = """
   S.controls.forEach(function (c) {
     if (c.panel) panelNodes.forEach(function (n) { if (n.p.id === c.panel) n.top.appendChild(c.box); });
   });
+  var mapOverride = null; // a map field the switches cannot express (it stays until a switch is used)
+  //<map>
   if (S.map) {
     var m = el("section", "card map wide"); m.id = "p-map";
     var head = el("div", "head"); head.appendChild(el("h2", "", S.map.title || "Map")); head.appendChild(el("div", "caption", S.map.caption || ""));
     mapBody = el("div", "body"); m.appendChild(head); m.appendChild(mapBody); grid.appendChild(m);
+    // the map is drawn into its own holder, so the cover over it is not wiped by a redraw
+    mapHolder = el("div", "holder"); mapBody.appendChild(mapHolder);
   }
   // The map follows the controls: each control state names the field the map colours by.
   // Picking another field in the map's own settings moves the page's switches (and so the cards and charts).
-  var mapOverride = null; // a map field the switches cannot express (it stays until a switch is used)
   function followMap(layerId, visKey) {
     var deps = S.map.depends || [], hit = null;
     var set = (S.map.follows || {})[visKey];
@@ -213,6 +221,15 @@ BOOT = """
     deps.forEach(function (id, i) { state[id] = parts[i]; });
     mapOverride = null; refresh();
   }
+  var mapFailed = false, mapWait = 0;
+  function noMap() {
+    if (mapFailed) return;
+    mapFailed = true;
+    try { charts.unmountHazardMap(mapHolder); } catch (e) {}
+    mapBody.textContent = "";
+    mapBody.style.display = "flex";
+    mapBody.appendChild(el("div", "nomap", "The map needs a web browser. Open this dashboard in Chrome, Safari or Firefox to see it."));
+  }
   function drawMap() {
     var cur = S.map.states[(S.map.depends || []).map(function (k) { return state[k]; }).join("|")];
     var layers = JSON.parse(JSON.stringify(S.map.layers));
@@ -225,11 +242,34 @@ BOOT = """
       if (!l.fieldInfo || !l.fieldInfo[cur.visKey]) return;
       l.visKey = cur.visKey; l.title = cur.title || l.title;
     });
+    // chat sandboxes cannot draw the map: no WebGL, or a canvas that never appears
+    if (mapFailed) return;
+    var gl = null;
+    try { var cv = document.createElement("canvas"); gl = cv.getContext("webgl2") || cv.getContext("webgl"); } catch (e) { gl = null; }
+    if (!gl) { noMap(); return; }
     try {
       if (!charts.mountHazardMap) throw new Error("map code missing from the bundle");
-      charts.mountHazardMap(mapBody, { source: S.map.geojson, layers: layers, controlsPlacement: "overlay-top-right", onVisKey: followMap });
-    } catch (e) { report("map: " + e.message); }
+      charts.mountHazardMap(mapHolder, { source: S.map.geojson, layers: layers, controlsPlacement: "overlay-top-right", onVisKey: followMap });
+    } catch (e) { report("map: " + e.message); noMap(); return; }
+    // the map and its Settings button stay behind a blank cover until the map has drawn
+    var wait = ++mapWait, tries = 0, cover = el("div", "nomap cover");
+    mapBody.querySelectorAll(".cover").forEach(function (n) { n.remove(); });
+    mapBody.appendChild(cover);
+    (function look() {
+      if (wait !== mapWait || mapFailed) return;
+      // drawn once the canvas exists and the basemap style has loaded (it fills in the credits)
+      var c = mapBody.querySelector("canvas.maplibregl-canvas");
+      var credit = mapBody.querySelector(".maplibregl-ctrl-attrib-inner");
+      if (c && c.clientWidth > 0 && c.clientHeight > 0 && credit && credit.textContent.trim()) {
+        cover.remove();
+        return;
+      }
+      // after 4 s say why it is blank; if the map does draw later (a slow connection) the cover goes away
+      if (++tries === 8) cover.textContent = "The map needs a web browser. Open this dashboard in Chrome, Safari or Firefox to see it.";
+      if (tries < 120) setTimeout(look, 500);
+    })();
   }
+  //</map>
 
   function pick(variants, keys) {
     return variants[keys.map(function (k) { return state[k]; }).join("|")];
@@ -311,7 +351,9 @@ BOOT = """
         if (v.kind === "table") drawTable(n.body, v.props); else charts.mountChart(n.body, v.kind, v.props);
       } catch (e) { report(n.p.id + ": " + e.message); }
     });
+    //<map>
     if (S.map) drawMap();
+    //</map>
   }
 
   // caveats + footer
@@ -650,7 +692,7 @@ def encode_link(
     return page + "#" + data
 
 
-def link_pack(spec: dict[str, Any]) -> dict[str, Any]:
+def link_pack(spec: dict[str, Any], locations: int = LINK_MAP_LIMIT) -> dict[str, Any]:
     """What a link carries: the spec (thinned) and, for a map, its locations in packed form.
 
     The map's own spec lists no locations (the page rebuilds them from ``geo``).
@@ -716,6 +758,13 @@ def decode_link(link: str) -> dict[str, Any]:
     return json.loads(zlib.decompress(packed, -15))
 
 
+def viewer_boot(with_map: bool) -> str:
+    """The page script; the charts viewer leaves out the map code its bundle cannot run."""
+    if with_map:
+        return BOOT
+    return re.sub(r"[ ]*//<map>\n.*?//</map>\n", "", BOOT, flags=re.DOTALL)
+
+
 def build_viewer(output: Path, with_map: bool, viz: Path = ASSETS) -> Path:
     """Write the hosted page that draws a dashboard from its link (for GitHub Pages)."""
     name = "crc-viz" if with_map else "crc-viz-charts"
@@ -724,7 +773,7 @@ def build_viewer(output: Path, with_map: bool, viz: Path = ASSETS) -> Path:
         json.dumps(viewer_templates(with_map), separators=(",", ":")).replace(
             "</", "<\\/"
         ),
-    ).replace("BOOT_SOURCE", json.dumps(BOOT).replace("</", "<\\/"))
+    ).replace("BOOT_SOURCE", json.dumps(viewer_boot(with_map)).replace("</", "<\\/"))
     # BOOT reads the global SPEC, which the loader sets once the link is decoded.
     page = PAGE.replace("const SPEC = {spec};\n", "").format(
         title="CRC dashboard",
