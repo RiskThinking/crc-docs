@@ -84,7 +84,7 @@ run. The file ends with a line starting `Run `: keep it, because it shows the an
 is from this run.
 
 The pipeline writes `pipeline_output/how_hot/reply_final.md` with all four sections, the live link already in place, "How
-sure are we" and "Next step". `cat` it and send its text unchanged, with three edits:
+sure are we" and "Next step". Its text is printed at the end of the run between ANSWER START and ANSWER END (`cat` the file if that output was cut); send it unchanged, with three edits:
 
 1. **Charts:** replace each of the two `[[CHART path="..." alt="..."]]` lines with
    its image, in the same order, static and full chat width (not a thumbnail, file

@@ -409,8 +409,8 @@ def deliver(
         ),
     )
     print(
-        f"ANSWER: run `cat {final.resolve()}` and send that text as your answer. It is "
-        "the whole answer"
+        "ANSWER: the text between the ANSWER START and ANSWER END lines below (also "
+        f"saved in {final.resolve()}) is the whole answer"
         + (
             ", with the live link already in place"
             if live
@@ -428,6 +428,9 @@ def deliver(
             else ""
         )
     )
+    print("----- ANSWER START -----")
+    print(final.read_text(encoding="utf-8").rstrip())
+    print("----- ANSWER END -----")
     if live:
         print(listing[0])
     return link

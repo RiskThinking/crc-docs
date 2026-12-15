@@ -1,6 +1,6 @@
 ---
 name: which-sites-are-most-at-risk
-description: Ranks a list of places (stores, offices, warehouses, plants, homes) by how much their climate changes later this century, hazard by hazard, in plain words with one chart. Use when someone asks which of several sites, locations or properties is most at risk from climate change, heat, heavy rain or wildfire.
+description: Ranks a list of places (stores, offices, warehouses, plants, homes) by how much their climate changes later this century, hazard by hazard, in plain words with one chart. Use when someone asks which of several sites, locations or properties is most at risk from climate change, heat, heavy rain or wildfire. Not for one farm or one place (use the farm, heat or rain skills).
 ---
 
 # Which of my sites are most at risk?
@@ -108,7 +108,7 @@ run. The file ends with a line starting `Run `: keep it, because it shows the an
 is from this run.
 
 The pipeline writes `pipeline_output/sites/reply_final.md` with all four sections, the live link already in place, "How
-sure are we" and "Next step". `cat` it and send its text unchanged, with three edits:
+sure are we" and "Next step". Its text is printed at the end of the run between ANSWER START and ANSWER END (`cat` the file if that output was cut); send it unchanged, with three edits:
 
 1. **Charts:** replace each of the two `[[CHART path="..." alt="..."]]` lines with
    its image, in the same order, static and full chat width (not a thumbnail, file

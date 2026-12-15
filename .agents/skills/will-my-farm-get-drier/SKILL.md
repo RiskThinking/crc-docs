@@ -1,6 +1,6 @@
 ---
 name: will-my-farm-get-drier
-description: Tells farmers, lenders and food buyers whether a farm or growing region gets less rain, more dry days and longer dry spells later this century, and how bad a dry year could get, in plain words with one chart. Use when someone asks about drought, dry years, rainfall or water for a farm, field, ranch, vineyard or crop region.
+description: Tells farmers, lenders and food buyers whether a farm or growing region gets less rain, more dry days and longer dry spells later this century, and how bad a dry year could get, in plain words with one chart. Use when someone asks about drought, dry years, rainfall or water for a farm, field, ranch, vineyard or crop region, even when they give only a town (not the sites skill, which is for a list of buildings or facilities).
 ---
 
 # Will my farm get drier?
@@ -87,7 +87,7 @@ run. The file ends with a line starting `Run `: keep it, because it shows the an
 is from this run.
 
 The pipeline writes `pipeline_output/farm/reply_final.md` with all four sections, the live link already in place, "How
-sure are we" and "Next step". `cat` it and send its text unchanged, with three edits:
+sure are we" and "Next step". Its text is printed at the end of the run between ANSWER START and ANSWER END (`cat` the file if that output was cut); send it unchanged, with three edits:
 
 1. **Charts:** replace each of the two `[[CHART path="..." alt="..."]]` lines with
    its image, in the same order, static and full chat width (not a thumbnail, file
