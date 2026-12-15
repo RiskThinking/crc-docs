@@ -262,17 +262,16 @@ def _wrap(label: str, width: int = 20, lines: int = 2) -> str:
     )
 
 
-def chart_labels(names: list[str], cities: list[str]) -> tuple[list[str], str]:
-    """Short axis labels for every site or location of a run, and the shared name.
+def chart_labels(names: list[str], cities: list[str]) -> list[str]:
+    """Axis and table labels for every site or location of a run, city first.
 
-    One rule for the sites and company charts, so the same place reads the same way:
+    One rule for the sites and company charts, dashboards and tables, so the same place
+    reads the same way:
     - the city comes first (``Fresno — Fashion Fair``), taken from the ``city`` column
       or from a ``name — city`` suffix; a name that already holds it (``Brea Mall``)
       is left as it is;
-    - a first word every name shares (``Apple`` on 53 Apple stores) is left out and
-      returned as the second value, for the chart title;
+    - the rest of the name, brand included, is kept whole;
     - places left with the same label are numbered ``#2``, ``#3``.
-    The table keeps the full names; this only shortens what the axis has room for.
     """
     parts = []
     for name, city in zip(names, cities):
@@ -284,13 +283,6 @@ def chart_labels(names: list[str], cities: list[str]) -> tuple[list[str], str]:
         if city.casefold() in rest.casefold():
             city = ""  # the name already says where it is
         parts.append((city, rest))
-    shared = ""
-    firsts = {r.split()[0].casefold() for _, r in parts if r}
-    if len(parts) >= 3 and len(firsts) == 1:
-        word = next(r.split()[0] for _, r in parts if r)
-        trimmed = [(c, r.split(maxsplit=1)[1] if " " in r else "") for c, r in parts]
-        if all(re.search(r"[^\W\d_]", c + r) for c, r in trimmed):
-            parts, shared = trimmed, word
     labels = [
         f"{c} — {r}" if c and r else c or r or n for (c, r), n in zip(parts, names)
     ]
@@ -300,17 +292,16 @@ def chart_labels(names: list[str], cities: list[str]) -> tuple[list[str], str]:
     for x in labels:
         count[x] = count.get(x, 0) + 1
         out.append(f"{x} #{count[x]}" if seen[x] > 1 else x)
-    return out, shared
+    return out
 
 
-def _site_labels(summary: dict[str, Any]) -> tuple[dict[str, str], str]:
+def site_labels(summary: dict[str, Any]) -> dict[str, str]:
     """``chart_labels`` for every site of a sites run, keyed by site name."""
     sites = [
         s for s in summary.get("sites", []) if isinstance(s, dict) and s.get("site")
     ]
     names = [s["site"] for s in sites]
-    labels, shared = chart_labels(names, [s.get("city") or "" for s in sites])
-    return dict(zip(names, labels)), shared
+    return dict(zip(names, chart_labels(names, [s.get("city") or "" for s in sites])))
 
 
 def _site_changes(summary: dict[str, Any], hazard: str) -> list[tuple[str, float]]:
@@ -330,7 +321,7 @@ def draw_sites(summary: dict[str, Any], path: Path) -> bool:
         return False
     cmap = LinearSegmentedColormap.from_list("risk", [SITE_LOW, SITE_HIGH])
     shown = max(min(len(_site_changes(summary, h)), TOP_PER_PANEL) for h, _ in panels)
-    labels, shared = _site_labels(summary)
+    labels = site_labels(summary)
     fig, axes = plt.subplots(
         1, len(panels), figsize=(13, max(4, 0.6 * shown + 1.5)), dpi=160
     )
@@ -357,7 +348,7 @@ def draw_sites(summary: dict[str, Any], path: Path) -> bool:
     early, late = (specs._span(windows[k]) for k in ("early", "late"))
     total = len(summary["b_crc_open"]["one_in_10"])
     more = (
-        f" (the {TOP_PER_PANEL} largest of {total} {shared + ' ' if shared else ''}sites)"
+        f" (the {TOP_PER_PANEL} largest of {total} sites)"
         if total > TOP_PER_PANEL
         else ""
     )
@@ -439,7 +430,7 @@ def draw_company_locations(
         if isinstance(f["properties"].get(key), (int, float))
     ]
     names = [p.get("name") or p.get("title") or "Location" for p in places]
-    labels, shared = chart_labels(names, [p.get("city") or "" for p in places])
+    labels = chart_labels(names, [p.get("city") or "" for p in places])
     rows = sorted(
         zip(labels, (p[key] for p in places)), key=lambda r: r[1], reverse=True
     )
@@ -461,8 +452,7 @@ def draw_company_locations(
     ax.bar_label(bars, fmt="%.2f%%", padding=3, fontsize=11)
     ax.set_xlim(0, max(values) * 1.18)
     ax.set_xlabel("expected damage, % of building value a year")
-    kind = f"{shared} locations" if shared else "locations"
-    more = f" ({len(rows)} of {total} {kind})" if total > len(rows) else ""
+    more = f" ({len(rows)} of {total} locations)" if total > len(rows) else ""
     fig.suptitle(
         f"Most exposed locations, {late}{more}", x=0.02, ha="left", fontsize=15
     )
@@ -556,7 +546,7 @@ def draw_sites_early_late(
     if not panels:
         return False
     shown = max(min(len(_site_changes(summary, h)), TOP_PER_PANEL) for h, _ in panels)
-    labels, shared = _site_labels(summary)
+    labels = site_labels(summary)
     fig, axes = plt.subplots(
         1, len(panels), figsize=(13, max(4, 0.8 * shown + 1.5)), dpi=160
     )
@@ -593,10 +583,7 @@ def draw_sites_early_late(
         loc="lower center",
         ncol=2,
     )
-    more = f" ({shared} sites)" if shared else ""
-    fig.suptitle(
-        f"Start and end of the century: {early} against {late}{more}", fontsize=16
-    )
+    fig.suptitle(f"Start and end of the century: {early} against {late}", fontsize=16)
     return _finish(plt, fig, axes, path, rect=(0, 0.05, 0.88, 1))
 
 
@@ -654,6 +641,7 @@ def sites_table(summary: dict[str, Any]) -> str:
         + " |",
         "|---|" + "---:|" * len(hazards),
     ]
+    labels = site_labels(summary)
     for site in names:
         cells = []
         for h, _, _, decimals in hazards:
@@ -663,7 +651,7 @@ def sites_table(summary: dict[str, Any]) -> str:
                 continue
             text = specs.signed(entry["change"], decimals)
             cells.append(f"**{text}**" if entry["change"] == best[h] else text)
-        lines.append(f"| {site} | " + " | ".join(cells) + " |")
+        lines.append(f"| {labels.get(site, site)} | " + " | ".join(cells) + " |")
     lines += ["", f"The 3 largest changes per hazard, of {len(one_in_10)} sites run."]
     return "\n".join(lines)
 

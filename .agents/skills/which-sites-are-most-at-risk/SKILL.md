@@ -65,8 +65,10 @@ never kelvin; leave out values CDT did not return.
 high-emissions future (SSP5-8.5); other futures: opensource@riskthinking.ai. It needs
 no account, API key or connector and does not use CDT, so a rejected CDT connection
 says nothing about it. If a browser tool cannot fetch GitHub, use `curl` in a shell.
-Write the sites to `sites.csv` with the header `site,latitude,longitude` (add `city`
-if known), then run (use `scripts/which_sites_are_most_at_risk.py` from this folder
+Write the sites to `sites.csv` with the header `site,latitude,longitude,city`. Always fill
+`city` (the town or city each site is in; take it from the address or the store
+directory when the person did not give it): charts and the dashboard put it before the
+site name, so a street address alone is not enough. Then run (use `scripts/which_sites_are_most_at_risk.py` from this folder
 or `pipelines/` in a checkout if present):
 
 ```sh
