@@ -31,8 +31,7 @@ sites skills, like the other three, end with a **Dashboard and files** block:
 the full live link, the dashboard HTML file and the data files. Every
 pipeline writes them into `reply_final.md` (the whole answer) with a
 ready-made list; send that file, never write from memory.
-CDT-only results (no pipeline run) have no dashboard; company and sites still
-give a live map link there.
+CDT-only results (no pipeline run) have no dashboard and no live link.
 
 ## Layout
 
@@ -52,8 +51,9 @@ give a live map link there.
   `uv run python tools/build_viewers.py`. `tools/link_templates.json` (from
   `tools/build_link_templates.py`) holds the reference specs that keep the charts-only
   live links short; rebuild both after changing a dashboard's wording.
-- `tools/build_map_page.py`: turns `locations.geojson` into one self-contained HTML file on the
-  crc-viz hazard map (bundle built from the npm package in `tools/crc-viz-bundle`; see its docstring).
+- `tools/map_layers.py`: the map's layer settings (field, unit and colours per hazard) and the packed
+  location format a live link carries. The crc-viz bundle in `assets/crc-viz` is built from the npm
+  package in `tools/crc-viz-bundle`.
 - `tests/`: offline checks, plus live runs behind `CRC_DOCS_LIVE=1`. Pull requests
   run only the offline checks; `.github/workflows/live.yml` runs the live pipelines
   nightly and the notebooks weekly, and can be started by hand on any branch.

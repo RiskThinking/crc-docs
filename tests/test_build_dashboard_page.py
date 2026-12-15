@@ -180,7 +180,7 @@ def test_colours_live_only_in_the_colours_module() -> None:
     from tools import dashboard_colours as colours
 
     tools = Path(__file__).resolve().parents[1] / "tools"
-    for name in ("build_dashboard_page.py", "dashboard_specs.py", "demo_dashboards.py"):
+    for name in ("build_dashboard_page.py", "dashboard_specs.py"):
         assert not re.search(r"#[0-9a-fA-F]{3,8}\b", (tools / name).read_text()), name
     # the damage reds are read from the shared asset, not copied
     assert colours.IMPACT_REDS[0] == "#fed6c3"

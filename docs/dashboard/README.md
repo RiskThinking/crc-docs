@@ -42,4 +42,4 @@ A stale template only makes links longer. Rebuild the pages after updating `asse
 with the second command. Publish the rebuilt pages before (or with) the pipelines that
 make template links: an older page cannot read them.
 
-Published with GitHub Pages from the `/docs` folder, like `docs/map`.
+Published with GitHub Pages from the `/docs` folder.

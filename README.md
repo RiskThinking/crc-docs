@@ -71,8 +71,7 @@ dashboards add a map. You get it two ways:
   opens in Chrome, Safari or Firefox (the map also needs internet for the basemap).
 
 The pipelines build both as their last step and print them. CDT-only answers have
-no dashboard, because they do not run a pipeline; company and sites still give a
-live map link for CDT locations. How it is built and how to rebuild the hosted
+no dashboard, because they do not run a pipeline. How it is built and how to rebuild the hosted
 viewers: [docs/dashboard/README.md](docs/dashboard/README.md).
 
 ## What each data route gives you

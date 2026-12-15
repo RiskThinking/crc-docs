@@ -1,11 +1,6 @@
 from __future__ import annotations
 
-import json
-from pathlib import Path
-
-import pytest
-
-from tools.build_map_page import build, find_bundle, layer_config
+from tools.map_layers import layer_config, pack_geojson
 
 GEOJSON = {
     "type": "FeatureCollection",
@@ -26,88 +21,6 @@ def test_layer_config_colours_by_hurricanes() -> None:
     (layer,) = layer_config(GEOJSON)
     assert layer["id"] == "points"
     assert layer["visKey"] == "hurricanes_within_50km_since_1990"
-
-
-def test_build_writes_page_with_inline_data(tmp_path: Path) -> None:
-    viz = tmp_path / "viz"
-    viz.mkdir()
-    (viz / "crc-viz.js").write_text("window.CrcViz = {}; // </script>")
-    (viz / "crc-viz.css").write_text("")
-    source = tmp_path / "locations.geojson"
-    source.write_text(json.dumps(GEOJSON))
-    page = build(source, viz, tmp_path / "map", "Test").read_text()
-    assert "CrcViz.mountHazardMap" in page
-    assert "Tampa</script>" not in page  # escaped, cannot end the script early
-    assert "window.CrcViz = {}" in page  # bundle is inline, not linked
-    assert "src=" not in page and "stylesheet" not in page
-    assert [p.name for p in (tmp_path / "map").iterdir()] == ["index.html"]
-
-
-def test_build_needs_the_bundle(tmp_path: Path) -> None:
-    with pytest.raises(SystemExit):
-        build(tmp_path / "x.geojson", tmp_path, tmp_path / "map", "Test")
-
-
-def test_find_bundle_prefers_explicit_folder(tmp_path: Path) -> None:
-    (tmp_path / "crc-viz.js").write_text("")
-    assert find_bundle(tmp_path, download=False) == tmp_path
-
-
-def test_repository_bundle_is_committed() -> None:
-    folder = find_bundle(download=False)
-    assert folder is not None
-    assert (folder / "crc-viz.js").stat().st_size > 1_000_000
-    assert (folder / "crc-viz.css").is_file()
-
-
-def test_page_template_keeps_js_newline_escapes():
-    from tools.build_map_page import PAGE
-
-    # A bare "\n" in PAGE becomes a real line break inside a JS string literal.
-    assert 'problems.join("\\n")' in PAGE
-
-
-def test_link_round_trips_every_numeric_field():
-    from tools.build_map_page import decode_link, encode_link
-
-    props = {
-        "asset_id": "a1",
-        "name": "Target",
-        "city": "Miami",
-        "hurricanes_within_50km_since_1990": 3,
-        "storm_damage_2025_2035": 0.12344,
-        "downpour_damage_2070_2080": 0.8,
-        "total_damage_2025_2035": 0.5,
-        "total_damage_2070_2080": 1.4,
-    }
-    geojson = {
-        "features": [
-            {
-                "geometry": {"type": "Point", "coordinates": [-80.1234, 26.5]},
-                "properties": props,
-            }
-        ]
-    }
-    link = encode_link(geojson)
-    assert link.startswith("https://") and "#" in link
-    pack = decode_link(link)
-    assert pack["k"] == [
-        "hurricanes_within_50km_since_1990",
-        "storm_damage_2025_2035",
-        "downpour_damage_2070_2080",
-        "total_damage_2025_2035",
-        "total_damage_2070_2080",
-    ]
-    assert pack["r"] == [[-80.123, 26.5, "Miami", 3, 0.1234, 0.8, 0.5, 1.4]]
-
-
-def test_viewer_reads_the_link(tmp_path):
-    from tools.build_map_page import build_viewer, find_bundle
-
-    viz = find_bundle(download=False)
-    page = build_viewer(viz, tmp_path).read_text()
-    assert "location.hash" in page and "DecompressionStream" in page
-    assert "__hurricanes__" in page
 
 
 SITES_GEOJSON = {
@@ -175,7 +88,7 @@ def test_layer_config_gives_unlisted_hazard_fields_their_unit() -> None:
 
 def test_sites_geojson_matches_the_map_fields() -> None:
     from pipelines.which_sites_are_most_at_risk import sites_geojson
-    from tools.build_map_page import SITE_HAZARDS
+    from tools.map_layers import SITE_HAZARDS
 
     sites = [{"site": "Phoenix", "latitude": 33.45, "longitude": -112.07}]
     table = {
@@ -192,16 +105,8 @@ def test_sites_geojson_matches_the_map_fields() -> None:
     assert layer["visKey"] in props
 
 
-def test_viewer_offers_a_sites_layer(tmp_path):
-    from tools.build_map_page import build_viewer, find_bundle
-
-    page = build_viewer(find_bundle(download=False), tmp_path).read_text()
-    assert '"sites"' in page and "tx_max_change" in page
-
-
 def test_site_title_combines_site_and_city() -> None:
     from pipelines.which_sites_are_most_at_risk import sites_geojson
-    from tools.build_map_page import decode_link, encode_link
 
     sites = [
         {"site": "Store 12", "city": "Tampa", "latitude": 27.9, "longitude": -82.4},
@@ -211,15 +116,7 @@ def test_site_title_combines_site_and_city() -> None:
     geojson = sites_geojson(sites, {})
     titles = [f["properties"]["title"] for f in geojson["features"]]
     assert titles == ["Store 12 (Tampa)", "Tampa DC", "Plain"]
-    assert [r[2] for r in decode_link(encode_link(geojson))["r"]] == titles
-
-
-def test_hosted_viewer_labels_site_fields_it_only_learns_from_the_link(tmp_path):
-    from tools.build_map_page import build_viewer, find_bundle
-
-    page = build_viewer(find_bundle(download=False), tmp_path).read_text()
-    assert 'const hazards = {"tx_max": ["Hottest day", "\\u00b0C"]' in page
-    assert "layer.fieldInfo[k] = " in page
+    assert [r[2] for r in pack_geojson(geojson)["r"]] == titles
 
 
 def test_layer_config_labels_hazard_fields_that_only_later_sites_have() -> None:

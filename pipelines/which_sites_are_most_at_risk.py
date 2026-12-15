@@ -358,7 +358,7 @@ def sites_geojson(
 ) -> dict[str, Any]:
     """One Point per site: ``<hazard>_2025_2035``, ``<hazard>_2070_2080`` and ``<hazard>_change``.
 
-    The names match ``tools/build_map_page.py``, which declares each field's unit.
+    The names match ``tools/map_layers.py``, which declares each field's unit.
     """
     names = {"early": "2025_2035", "late": "2070_2080", "change": "change"}
     features = []
@@ -393,7 +393,7 @@ def sites_geojson(
 CRC_DOCS_REF = os.environ.get("CRC_DOCS_REF") or "main"
 RAW_URL = f"https://raw.githubusercontent.com/RiskThinking/crc-docs/{CRC_DOCS_REF}/"
 DASHBOARD_TOOL_FILES = (
-    "tools/build_map_page.py",
+    "tools/map_layers.py",
     "tools/dashboard_colours.py",
     "tools/dashboard_specs.py",
     "tools/build_dashboard_page.py",
