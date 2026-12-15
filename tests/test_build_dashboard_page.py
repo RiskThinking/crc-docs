@@ -1017,32 +1017,40 @@ def test_a_standalone_run_takes_its_dashboard_tools_from_the_chosen_revision(
         sys.modules.update(saved)
 
 
-def test_chart_labels_put_the_city_first_and_drop_the_shared_name() -> None:
+def test_chart_labels_put_the_city_first_and_keep_the_brand() -> None:
     from tools import build_reply
 
     names = ["Apple Roseville", "Apple Fashion Fair", "Apple Irvine Spectrum Center"]
     cities = ["Roseville", "Fresno", "Irvine"]
-    labels, shared = build_reply.chart_labels(names, cities)
-    assert shared == "Apple"
-    assert labels == ["Roseville", "Fresno — Fashion Fair", "Irvine Spectrum Center"]
-    # no city column: the name is kept, minus the shared first word
-    labels, shared = build_reply.chart_labels(names, ["", "", ""])
-    assert (labels[0], shared) == ("Roseville", "Apple")
+    labels = build_reply.chart_labels(names, cities)
+    assert labels == [
+        "Apple Roseville",
+        "Fresno — Apple Fashion Fair",
+        "Apple Irvine Spectrum Center",
+    ]
+    # no city column: the names are kept whole
+    assert build_reply.chart_labels(names, ["", "", ""]) == names
 
 
 def test_chart_labels_read_a_city_suffix_and_number_repeats() -> None:
     from tools import build_reply
 
-    labels, shared = build_reply.chart_labels(
+    labels = build_reply.chart_labels(
         ["Walmart Garden Center — Yreka", "Target — Yreka", "Costco — Yreka"],
         ["", "", ""],
     )
-    assert shared == ""
     assert labels[0] == "Yreka — Walmart Garden Center"
-    labels, _ = build_reply.chart_labels(
+    labels = build_reply.chart_labels(
         ["Shop", "Shop", "Cafe"], ["Chico", "Chico", "Chico"]
     )
     assert labels == ["Chico — Shop #1", "Chico — Shop #2", "Chico — Cafe"]
+    stores = build_reply.chart_labels(
+        ["#1616 2900 Main St", "#1630 1906 Fort Jones Rd"], ["Susanville", "Yreka"]
+    )
+    assert stores == [
+        "Susanville — #1616 2900 Main St",
+        "Yreka — #1630 1906 Fort Jones Rd",
+    ]
 
 
 def test_run_stamp_names_the_commit_as_well_as_the_branch(monkeypatch) -> None:

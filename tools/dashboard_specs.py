@@ -452,7 +452,13 @@ def sites(summary: dict[str, Any], geojson: dict[str, Any]) -> dict[str, Any]:
     from tools import build_map_page
 
     crc = summary["b_crc_open"]
-    one_in_10: dict[str, dict[str, dict[str, float]]] = crc["one_in_10"]
+    from tools import build_reply
+
+    # the city comes first in every label, as in the inline charts (``Fresno — #12 Main St``)
+    labels = build_reply.site_labels(summary)
+    one_in_10: dict[str, dict[str, dict[str, float]]] = {
+        labels.get(name, name): values for name, values in crc["one_in_10"].items()
+    }
     early, late = (_span(crc["windows"][k]) for k in ("early", "late"))
     hazards = {
         h: v for h, v in SITE_HAZARDS.items() if any(h in s for s in one_in_10.values())
@@ -814,12 +820,22 @@ def company(summary: dict[str, Any], geojson: dict[str, Any]) -> dict[str, Any]:
     brand = summary.get("brand", "Company")
     n_locations = len(geojson["features"])
 
-    def loc_name(props: dict[str, Any]) -> str:
-        name, city = (
-            props.get("name") or props.get("title") or "",
-            props.get("city") or "",
+    # the city comes first, as in the inline charts; the brand stays in the name
+    from tools import build_reply
+
+    props_all = [f["properties"] for f in geojson["features"]]
+    place_labels = dict(
+        zip(
+            map(id, props_all),
+            build_reply.chart_labels(
+                [p.get("name") or p.get("title") or "Location" for p in props_all],
+                [p.get("city") or "" for p in props_all],
+            ),
         )
-        return f"{name} ({city})" if city and city not in name else name
+    )
+
+    def loc_name(props: dict[str, Any]) -> str:
+        return place_labels[id(props)]
 
     def ranked(hazard: str, view: str) -> list[tuple[str, float]]:
         key = f"{hazard}_damage_{windows[view]}"
