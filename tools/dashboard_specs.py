@@ -449,7 +449,7 @@ def sites_intro(
 
 def sites(summary: dict[str, Any], geojson: dict[str, Any]) -> dict[str, Any]:
     """Which sites are most at risk: ranked bars next to the hazard map."""
-    from tools import build_map_page
+    from tools import map_layers
 
     crc = summary["b_crc_open"]
     from tools import build_reply
@@ -719,7 +719,7 @@ def sites(summary: dict[str, Any], geojson: dict[str, Any]) -> dict[str, Any]:
             "title": "Site map",
             "caption": "Follows the hazard and period above.",
             "geojson": geojson,
-            "layers": build_map_page.layer_config(geojson),
+            "layers": map_layers.layer_config(geojson),
             "depends": ["hazard", "view"],
             "states": map_states,
         },
@@ -800,7 +800,7 @@ COMPANY_HAZARDS = {
 
 def company(summary: dict[str, Any], geojson: dict[str, Any]) -> dict[str, Any]:
     """How exposed is this company: damage by hazard, top locations and the map."""
-    from tools import build_map_page
+    from tools import map_layers
 
     crc = summary["b_crc_open"]
     avg: dict[str, dict[str, float]] = crc["average_expected_damage_pct"]
@@ -1041,7 +1041,7 @@ def company(summary: dict[str, Any], geojson: dict[str, Any]) -> dict[str, Any]:
             "title": "Location map",
             "caption": "Follows the hazard and period above.",
             "geojson": geojson,
-            "layers": build_map_page.layer_config(geojson),
+            "layers": map_layers.layer_config(geojson),
             "depends": ["hazard", "view"],
             # the map's hurricane count belongs to the hurricane hazard
             "follows": {

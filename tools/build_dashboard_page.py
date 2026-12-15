@@ -49,8 +49,8 @@ import zlib
 from pathlib import Path
 from typing import Any
 
-from tools.build_map_page import deflate_text, pack_geojson
 from tools.dashboard_colours import css_vars
+from tools.map_layers import deflate_text, pack_geojson
 
 ASSETS = Path(__file__).resolve().parents[1] / "assets" / "crc-viz"
 

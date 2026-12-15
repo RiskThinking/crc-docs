@@ -174,28 +174,13 @@ change in each hazard, combined, with one short column per hazard (hottest day Â
 wettest day mm), changes with units, the highest value in each column in **bold**;
 one chart image with one horizontal-bar panel per hazard, one bar per site, sorted
 largest first, value at the bar end, each bar coloured by its change from `#fa9b75`
-(smallest in the panel) to `#a50f15` (largest), shown as in step 1 of Route 2; one line on how sure we are. In **Dashboard and files** give the live map
-(see Map) instead of a dashboard, `sites.geojson` and the chart PNG. Offer other
+(smallest in the panel) to `#a50f15` (largest), shown as in step 1 of Route 2; one line on how sure we are. In **Dashboard and files** give
+`sites.geojson` (CDT has no dashboard) and the chart PNG. Offer other
 emissions futures, more hazards, or financial impact on the buildings.
 
 **Before sending, check:** four headings; both charts visible under Charts; for Route 2 the
 first bullet under Dashboard and files is the full live link and the files are
 attached as download cards.
-
-## Map (Route 1 only; deliver it without being asked)
-
-CDT results have no dashboard, so give the live map. Run (inside a checkout use
-`tools/build_map_page.py`):
-
-```sh
-curl -fsSL -o build_map_page.py \
-  https://raw.githubusercontent.com/RiskThinking/crc-docs/main/tools/build_map_page.py
-python build_map_page.py pipeline_output/sites/sites.geojson --link
-```
-
-Always use this script, never a map of your own. No coordinates means no map: say so. Paste its `Live map:` link
-as `- [Open the live map](URL)`, the first bullet of the files block, unchanged, and
-attach `sites.geojson` and the chart PNG.
 
 ## Rules
 

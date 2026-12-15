@@ -410,7 +410,7 @@ def headline(name: str, crc_open: dict[str, Any]) -> str:
 CRC_DOCS_REF = os.environ.get("CRC_DOCS_REF") or "main"
 RAW_URL = f"https://raw.githubusercontent.com/RiskThinking/crc-docs/{CRC_DOCS_REF}/"
 DASHBOARD_TOOL_FILES = (
-    "tools/build_map_page.py",
+    "tools/map_layers.py",
     "tools/dashboard_colours.py",
     "tools/dashboard_specs.py",
     "tools/build_dashboard_page.py",
