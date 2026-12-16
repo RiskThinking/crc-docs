@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import sys
 import tempfile
 import urllib.request
@@ -337,6 +338,21 @@ DASHBOARD_TOOL_FILES = (
 )
 
 
+def clear_previous_answer(output: Path) -> None:
+    """Remove the last run's answer files, so a run that stops early cannot leave a stale one."""
+    for name in (
+        "reply.md",
+        "reply_final.md",
+        "chart.png",
+        "chart-2.png",
+        "live_dashboard.html",
+        "live_dashboard_link.txt",
+        "live_link_line.md",
+    ):
+        (output / name).unlink(missing_ok=True)
+    shutil.rmtree(output / "dashboard", ignore_errors=True)
+
+
 def deliver_dashboard(skill: str, output: Path, short_link: bool) -> None:
     """Print the live dashboard link, the page file and the downloads (see tools/deliver_dashboard.py).
 
@@ -399,6 +415,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
     args = parser.parse_args(argv)
 
     args.output.mkdir(parents=True, exist_ok=True)
+    clear_previous_answer(args.output)
     runtime = Runtime(cache=Cache.reuse(source_cache(args.output)))
 
     era5 = (
