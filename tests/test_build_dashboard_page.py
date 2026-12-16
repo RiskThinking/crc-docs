@@ -1302,3 +1302,24 @@ def test_the_short_link_posts_plain_data_not_the_template_form(
     data = seen[0].partition("#")[2]
     assert data.count(".") == 0, "a template link has dots: name.id.data"
     assert page.decode_link(seen[0])["spec"]
+
+
+def test_every_pipeline_clears_the_last_answer_before_it_runs(tmp_path: Path) -> None:
+    import importlib
+
+    for name in (
+        "how_hot_will_it_get",
+        "how_hard_will_it_rain",
+        "which_sites_are_most_at_risk",
+        "will_my_farm_get_drier",
+        "how_exposed_is_this_company",
+    ):
+        module = importlib.import_module(f"pipelines.{name}")
+        (tmp_path / "dashboard").mkdir(exist_ok=True)
+        for old in ("reply_final.md", "chart.png", "summary.json"):
+            (tmp_path / old).write_text("old")
+        module.clear_previous_answer(tmp_path)
+        assert not (tmp_path / "reply_final.md").exists(), name
+        assert not (tmp_path / "chart.png").exists(), name
+        assert not (tmp_path / "dashboard").exists(), name
+        assert (tmp_path / "summary.json").exists(), "the run rewrites this itself"

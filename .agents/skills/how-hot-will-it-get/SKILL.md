@@ -113,11 +113,13 @@ sure are we" and "Next step". Its text is printed at the end of the run between 
 3. **Your words:** optionally up to two sentences after the interpretation bullets
    about the person's situation. Never change a number or the section order.
 
-**Whatever happens, the answer is the `reply_final.md` of the last pipeline run that
-worked.** If the first run failed (a download or certificate error) and you reran it, the
-rerun's `reply_final.md` is still the whole answer, with its live link; never write your
-own answer, never swap the link for the dashboard file, and never say a link could not
-be made when the pipeline printed one (a short link, or "Full link: N characters").
+**The answer is the text the last run printed between ANSWER START and ANSWER END.**
+If the first run failed (a download or certificate error), rerun it; the rerun's answer
+is the whole answer, with its live link. A run that printed no ANSWER block has no
+answer: every run clears the old files, so never use an older `reply_final.md`, never
+write your own answer, never swap the link for the dashboard file, and never say a link
+could not be made when the pipeline printed one (a short link, or "Full link: N
+characters"). Say what failed instead.
 
 **The link is its own last step.** Its
 last printed line is the
