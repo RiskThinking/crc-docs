@@ -2,7 +2,7 @@ import path from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import tailwindcss from "@tailwindcss/vite";
 
-// crc-viz imports the MapLibre worker as `?worker&url`. A single inline script
+// The map entry imports the MapLibre worker as `?worker&url`. A single inline script
 // has no file to point at, so embed the worker as a data: URL instead.
 function inlineMaplibreWorker(): Plugin {
   const suffix = "?worker&url";

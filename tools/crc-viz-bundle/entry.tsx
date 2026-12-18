@@ -1,7 +1,13 @@
 import { createRoot, type Root } from "react-dom/client";
-import { CRCMap } from "@climateriskcommons/crc-viz/maps";
+import { CRCMap, setMapWorkerUrl } from "@climateriskcommons/crc-viz/maps";
+import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import HazardMap, { type HazardMapProps } from "./hazard-map";
+import "maplibre-gl/dist/maplibre-gl.css";
 import "./styles.css";
+
+// crc-viz 1.0.0-alpha.4 leaves the MapLibre worker and stylesheet to the app. vite.config.ts
+// turns the `?worker&url` import into a data: URL, since this bundle is a single script.
+setMapWorkerUrl(workerUrl);
 
 type Props = Parameters<typeof CRCMap>[0] & Pick<HazardMapProps, "onVisKey">;
 
