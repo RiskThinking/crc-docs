@@ -29,6 +29,7 @@ header.top .sub { color:var(--muted); margin-top:2px; }
   border-left:4px solid var(--accent); border-radius:8px; font-size:16px; }
 .tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:10px; margin-bottom:12px; }
 .tile { position:relative; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:10px 14px; }
+.tile:has(.icon) { padding-right:44px; } /* keep the label clear of the icon */
 .tile .icon { position:absolute; top:10px; right:12px; width:22px; height:22px; opacity:.75; fill:currentColor; }
 .tile .label { font-size:12px; color:var(--muted); }
 .tile .value { font-size:26px; font-weight:650; line-height:1.15; margin-top:2px; }
