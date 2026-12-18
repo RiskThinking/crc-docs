@@ -1323,3 +1323,60 @@ def test_every_pipeline_clears_the_last_answer_before_it_runs(tmp_path: Path) ->
         assert not (tmp_path / "chart.png").exists(), name
         assert not (tmp_path / "dashboard").exists(), name
         assert (tmp_path / "summary.json").exists(), "the run rewrites this itself"
+
+
+def _tiny_png(path):
+    import struct
+    import zlib
+
+    def chunk(kind, data):
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    raw = zlib.compress(b"\x00\xff\x00\x00")
+    path.write_bytes(
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", raw)
+        + chunk(b"IEND", b"")
+    )
+    return path
+
+
+def test_reply_embeds_the_chart_itself_where_a_workspace_exists(
+    tmp_path, monkeypatch
+) -> None:
+    from tools import build_reply
+
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    monkeypatch.setattr(build_reply, "WORKSPACE", workspace)
+    png = _tiny_png(tmp_path / "c.png")
+    text = build_reply.reply_md(_reply_spec(), ["- x"], png, workspace=workspace)
+    assert "[[CHART" not in text and "visualize" in text
+    assert len(list(workspace.glob("crc-chart-*.html"))) == 1
+
+
+def test_reply_keeps_the_placeholder_when_embedding_fails(
+    tmp_path, monkeypatch
+) -> None:
+    from tools import build_reply
+
+    monkeypatch.setattr(build_reply, "WORKSPACE", tmp_path / "missing")
+    png = _tiny_png(tmp_path / "c.png")
+    text = build_reply.reply_md(
+        _reply_spec(), ["- x"], png, workspace=tmp_path / "missing"
+    )
+    assert '[[CHART path="' in text
+
+
+def test_inline_workspace_uses_the_run_folder_when_the_app_asks(
+    tmp_path, monkeypatch
+) -> None:
+    from tools import build_reply
+
+    monkeypatch.setattr(build_reply, "WORKSPACE", tmp_path / "none")
+    monkeypatch.delenv("CRC_DOCS_INLINE_CHARTS", raising=False)
+    assert build_reply.inline_workspace(tmp_path) is None
+    monkeypatch.setenv("CRC_DOCS_INLINE_CHARTS", "1")
+    assert build_reply.inline_workspace(tmp_path) == tmp_path

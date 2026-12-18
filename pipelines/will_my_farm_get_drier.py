@@ -416,6 +416,7 @@ DASHBOARD_TOOL_FILES = (
     "tools/dashboard_specs.py",
     "tools/build_dashboard_page.py",
     "tools/build_reply.py",
+    "tools/prepare_inline_chart.py",
     "tools/deliver_dashboard.py",
     "tools/link_templates.json",
     "assets/impact_risk_colours.json",

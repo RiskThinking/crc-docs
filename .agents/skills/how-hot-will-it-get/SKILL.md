@@ -14,6 +14,8 @@ If the user names another revision (a branch or a commit hash), skip the fetch a
 use that revision instead of `main` in every raw URL below, and run the pipeline with
 `CRC_DOCS_REF=<revision>` so it fetches its dashboard tools and
 the crc-viz bundle from the same revision.
+In the ChatGPT app's Work Mode (it runs on the person's computer), also set
+`CRC_DOCS_INLINE_CHARTS=1` on the pipeline command so it embeds the charts itself.
 
 ## Ask first: the short link
 
@@ -84,18 +86,31 @@ run. The file ends with a line starting `Run `: keep it, because it shows the an
 is from this run.
 
 The pipeline writes `pipeline_output/how_hot/reply_final.md` with all four sections, the live link already in place, "How
-sure are we" and "Next step". Its text is printed at the end of the run between ANSWER START and ANSWER END (`cat` the file if that output was cut); send it unchanged, with three edits:
+sure are we" and "Next step". Its text is printed at the end of the run between ANSWER START and ANSWER END
+(`cat` the file if that output was cut); send it unchanged, with three edits.
+Copy it as it is, headings included: the four `##` headings (Interpretation, Table,
+Charts, Dashboard and files) are part of the answer, so never turn them into prose,
+merge sections, rebuild the table or reword the text:
 
 1. **Charts:** replace each of the two `[[CHART path="..." alt="..."]]` lines with
    its image, in the same order, static and full chat width (not a thumbnail, file
    name or link):
-   - **ChatGPT Work Mode:** run, from the skill folder,
-     `python3 scripts/prepare_inline_chart.py "<path>" --alt "<alt>"` (for a URL-only
-     run, download the helper from the same directory and revision) and paste the
-     one line it prints (once per chart), on its own line, outside a code block. If it reports the
-     image is too large, export a smaller PNG.
+   - **ChatGPT Work Mode:** the pipeline already embedded the charts (it ran with
+     `CRC_DOCS_INLINE_CHARTS=1`): a `visualize{...}` line stands in place of each
+     `[[CHART ...]]` line. Leave those lines exactly as they are. The PNGs are also
+     listed as downloads; attach them as listed, never in place of the chart. Only if a
+     `[[CHART ...]]` line is still there, run, from the crc-docs checkout the pipeline
+     ran from, `python3 tools/prepare_inline_chart.py "<path>" --alt "<alt>"` (the
+     skill folder's `scripts/` has the same file) and paste the one line it prints, on
+     its own line, outside a code block. If it reports the image is too large, export
+     a smaller PNG.
    - **Another client with an image renderer:** use its final-message format.
-   - **No renderer, or it fails:** say so under Charts and keep the table.
+   - **Claude, or any client that cannot show an inline image:** under Charts, write
+     that the charts are attached as downloads (the chart PNGs listed under Dashboard
+     and files) and keep the table. Replace each `[[CHART ...]]` line with that
+     sentence; never leave the placeholder in the answer.
+   - **ChatGPT, embed fails:** say so under Charts, keep the table and attach the
+     chart PNGs as downloads.
 
    If the file has `[[NO CHART ...]]`, run `python -m pip install matplotlib`, run the
    pipeline again (the downloads are cached) and send the new `reply_final.md`; only if
@@ -109,7 +124,10 @@ sure are we" and "Next step". Its text is printed at the end of the run between 
    `live_dashboard.html`. The pipeline
    copies the files to the downloads folder (`/mnt/data` in ChatGPT,
    `/mnt/user-data/outputs` in Claude): attach exactly those as download cards after
-   your closing lines. A rerun gets new file names from the pipeline: never rename files or retype the list. Never claim a file was provided if it was not.
+   your closing lines. A rerun gets new file names from the pipeline: never rename
+   files or retype the list. Never claim a file was provided if it was not.
+   Attach every file the list names: one card per listed file, so count them against
+   the list.
 3. **Your words:** optionally up to two sentences after the interpretation bullets
    about the person's situation. Never change a number or the section order.
 
@@ -152,7 +170,7 @@ check buildings and financial impact.
 
 **Before sending, check:** four headings; both charts visible under Charts; for Route 2 the
 first bullet under Dashboard and files is the full live link and the files are
-attached as download cards.
+attached as download cards (one for every listed file).
 
 ## Rules
 
