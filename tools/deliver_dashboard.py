@@ -329,6 +329,9 @@ def deliver(
     else:
         chart2 = None
     files = {f"{prefix}-{n}": output / n for n in data_files}
+    # Where the chat can embed charts itself they are inline in the answer, and the PNGs
+    # are still offered as downloads.
+    workspace = build_reply.inline_workspace(output)
     if chart:
         files = {f"{prefix}-chart.png": chart} | files
     if chart2:
@@ -406,6 +409,7 @@ def deliver(
             summary,
             chart2.resolve() if chart2 else None,
             stamp=run_stamp(),
+            workspace=workspace,
         ),
     )
     print(
@@ -416,9 +420,9 @@ def deliver(
             if live
             else " (it has no live link)"
         )
-        + ". Change only the "
-        "[[CHART ...]] lines, replacing each with its chart image, and attach the files "
-        "named in it. Do not rewrite it, shorten the link or add other links; the "
+        + ". Charts are already "
+        "embedded; if a [[CHART ...]] line remains, replace it with its chart image. "
+        "Attach the files named in it. Do not rewrite it, shorten the link or add other links; the "
         "file names are plain text."
         + (
             " The live link line is printed once more below, last: the first bullet of "

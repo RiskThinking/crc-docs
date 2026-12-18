@@ -6,6 +6,12 @@ skill, a notebook and a pipeline. Claude Code loads this file through
 `@AGENTS.md` in [CLAUDE.md](CLAUDE.md); other agentic tools read it directly.
 A short index for language models is in [llms.txt](llms.txt).
 
+**Answering a question with this repository (AI assistants):** open the matching
+skill below first and follow every step, every time. Run its pipeline again even when
+results from an earlier run exist (a rerun takes seconds), then send the pipeline's
+`reply_final.md` as the answer, all four sections included. Never answer from memory,
+saved files or your own recalculation.
+
 ## Skills
 
 One `SKILL.md` per question under [`.agents/skills/`](.agents/skills):

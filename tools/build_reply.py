@@ -12,6 +12,7 @@ Rain, farm, sites and company draw their own figure from ``summary.json`` (see
 
 from __future__ import annotations
 
+import os
 import re
 import textwrap
 from collections.abc import Callable
@@ -20,6 +21,7 @@ from typing import Any
 
 from tools import dashboard_specs as specs
 from tools.dashboard_colours import HEAT_FIRE, RED_EARLY, RED_LATE, WATER_BLUE
+from tools.prepare_inline_chart import prepare_chart
 
 NEXT_STEP = (
     "**Next step:** this free data covers one high-emissions future. For other futures, "
@@ -671,6 +673,35 @@ def chart_alt(spec: dict[str, Any], skill: str | None = None) -> str:
     return f"{panel['title']}: {spec['title']}" if panel else spec["title"]
 
 
+WORKSPACE = Path("/workspace")
+
+
+def inline_workspace(output: Path) -> Path | None:
+    """The folder to write embedded charts to, or None where charts cannot be embedded.
+
+    ChatGPT's sandbox has ``/workspace``; the ChatGPT app's Work Mode runs on the
+    person's computer and sets ``CRC_DOCS_INLINE_CHARTS=1``, then the run folder is used.
+    """
+    if WORKSPACE.is_dir():
+        return WORKSPACE
+    if os.environ.get("CRC_DOCS_INLINE_CHARTS"):
+        return output
+    return None
+
+
+def chart_line(path: Path, alt: str, workspace: Path | None) -> str:
+    """The embed line for a chart, or the ``[[CHART]]`` placeholder for the model to fill.
+
+    With a ``workspace`` the chart is embedded here, so the model cannot skip the step.
+    """
+    if workspace is not None:
+        try:
+            return prepare_chart(path, workspace, alt)
+        except (OSError, ValueError):
+            pass
+    return f'[[CHART path="{path}" alt="{alt}"]]'
+
+
 def reply_md(
     spec: dict[str, Any],
     listing: list[str],
@@ -680,6 +711,7 @@ def reply_md(
     chart2: Path | None = None,
     link_file: Path | None = None,
     stamp: str | None = None,
+    workspace: Path | None = None,
 ) -> str:
     """The reply: interpretation, table, chart, dashboard and files, then two closing lines.
 
@@ -698,10 +730,10 @@ def reply_md(
         parts += ["## Table", "", table, ""]
     parts += ["## Charts", ""]
     if chart is not None:
-        parts += [f'[[CHART path="{chart}" alt="{chart_alt(spec, skill)}"]]', ""]
+        parts += [chart_line(chart, chart_alt(spec, skill), workspace), ""]
         if chart2 is not None:
             alt = SECOND_ALTS[skill or ""]
-            parts += [f'[[CHART path="{chart2}" alt="{alt}: {spec["title"]}"]]', ""]
+            parts += [chart_line(chart2, f"{alt}: {spec['title']}", workspace), ""]
     else:
         parts += [
             (
